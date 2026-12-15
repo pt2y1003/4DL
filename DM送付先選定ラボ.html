@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DM送付先選定ラボ｜アップリフト分析（デビットカード再活性化）</title>
+<meta name="claude:search" content="過去のDM施策データからDMの効果（アップリフト）を顧客ごとに推定し、送付先リストを作る分析アプリ。Excelを読み込み、欠損・外れ値の前処理、交絡の確認、変数重要度、交互作用つき線形モデル、Qini曲線による検証を順に進めてExcelで出力する。データ分析研修の教材として、休眠デビットカードの利用再開を題材にしている。">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f6f5f2; --surface:#ffffff; --surface-2:#f0efeb; --line:#e2e0da; --line-2:#cfccc4;
+  --text:#191919; --text-2:#5c5c5c; --text-3:#8a8a8a;
+  --accent:#1f5fae; --accent-soft:#e8f0fa;
+  --s1:#257de0; --s2:#f47230; --s3:#00a07f; --s-gray:#9aa0a6;
+  --warn-bg:#fff5e6; --warn-line:#f2a600; --ok-bg:#eaf7ef; --ok-line:#008a17; --bad:#c62828;
+  --radius:10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;font-size:15px;line-height:1.7}
+a{color:var(--accent)}
+header.top{background:var(--surface);border-bottom:1px solid var(--line);padding:18px 24px 14px;position:sticky;top:0;z-index:20}
+header.top h1{font-size:19px;margin:0;letter-spacing:.02em}
+header.top .sub{color:var(--text-2);font-size:13px}
+nav.steps{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:thin}
+nav.steps a{flex:0 0 auto;text-decoration:none;color:var(--text-2);font-size:12.5px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);white-space:nowrap}
+nav.steps a.on{color:#fff;background:var(--accent);border-color:var(--accent)}
+nav.steps a.disabled{opacity:.45}
+main{max-width:1060px;margin:0 auto;padding:20px 18px 80px}
+section.step{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin:0 0 22px}
+section.step > h2{font-size:18px;margin:0 0 4px;display:flex;gap:10px;align-items:baseline}
+section.step > h2 .no{font-size:12px;color:#fff;background:var(--accent);border-radius:6px;padding:1px 8px;font-weight:600}
+section.step .lead{color:var(--text-2);margin:0 0 14px}
+h3{font-size:15.5px;margin:22px 0 8px;padding-top:14px;border-top:1px dashed var(--line)}
+h3:first-of-type{border-top:0;padding-top:0}
+h4{font-size:14px;margin:14px 0 6px}
+.muted{color:var(--text-2)} .small{font-size:12.5px} .tiny{font-size:11.5px;color:var(--text-3)}
+.note{background:var(--surface-2);border-radius:var(--radius);padding:12px 14px;margin:10px 0;font-size:13.5px}
+.note.warn{background:var(--warn-bg);border-left:4px solid var(--warn-line)}
+.note.ok{background:var(--ok-bg);border-left:4px solid var(--ok-line)}
+.note.key{background:var(--accent-soft);border-left:4px solid var(--accent)}
+details.explain{border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px;margin:10px 0;background:#fcfcfb}
+details.explain summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--accent)}
+details.explain[open] summary{margin-bottom:6px}
+.formula{font-family:"Times New Roman",Georgia,serif;font-size:16px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.formula i{font-style:italic}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:760px){.grid2,.grid3{grid-template-columns:1fr} section.step{padding:18px 14px} main{padding:14px 10px 60px} header.top{padding:12px 14px 10px}}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 14px;font-size:14px;cursor:pointer;font-family:inherit}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input[type=number],input[type=text],select{font-family:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--line-2);border-radius:7px;background:#fff;color:var(--text)}
+input[type=number]{width:120px}
+label.file{display:block;border:2px dashed var(--line-2);border-radius:12px;padding:16px;text-align:center;cursor:pointer;background:#fcfcfb}
+label.file:hover{border-color:var(--accent)}
+label.file input{display:none}
+.tbl-wrap{overflow-x:auto;margin:8px 0;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;white-space:nowrap}
+th{background:var(--surface-2);font-weight:600;font-size:12.5px;color:var(--text-2)}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.hl td{background:#fffbea}
+.bar{position:relative;height:10px;background:var(--surface-2);border-radius:5px;min-width:90px}
+.bar > span{position:absolute;left:0;top:0;bottom:0;background:var(--s1);border-radius:5px}
+.bar.orange > span{background:var(--s2)}
+.bar.green > span{background:var(--s3)}
+.choice{display:grid;gap:8px;margin:8px 0}
+.choice label{display:grid;grid-template-columns:22px 1fr;gap:4px 8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;background:#fff}
+.choice label:hover{border-color:var(--line-2)}
+.choice label.sel{border-color:var(--accent);background:var(--accent-soft)}
+.choice label input{margin-top:5px}
+.choice .t{font-weight:600;font-size:14px}
+.choice .d{grid-column:2;font-size:12.8px;color:var(--text-2)}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff}
+.card h4{margin-top:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff}
+.kpi .k{font-size:12px;color:var(--text-2)}
+.kpi .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kpi .s{font-size:11.5px;color:var(--text-3)}
+.chart{margin:6px 0 4px;position:relative}
+.chart svg{display:block;overflow:visible}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--text-2);margin:2px 0 4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.legend i.line{height:3px;border-radius:2px;vertical-align:3px;width:16px}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--s-gray) 0 4px,transparent 4px 7px)!important}
+#tip{position:fixed;pointer-events:none;background:#1f1f1f;color:#fff;font-size:12.5px;padding:6px 9px;border-radius:7px;z-index:100;display:none;max-width:280px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-2);margin-left:4px}
+.tag.blue{background:var(--accent-soft);color:var(--accent)}
+.tag.green{background:var(--ok-bg);color:#0b6b1c}
+.tag.orange{background:var(--warn-bg);color:#8a5a00}
+.chk{display:flex;flex-wrap:wrap;gap:8px}
+.chk label{border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13.5px;background:#fff;user-select:none}
+.chk label.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+.chk input{display:none}
+.busy{position:fixed;right:16px;bottom:16px;background:#1f1f1f;color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;display:none;z-index:50}
+.empty{color:var(--text-3);font-size:13.5px;padding:18px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+.quad{display:grid;grid-template-columns:auto 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px;max-width:560px}
+.quad div{padding:8px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.quad .h{background:var(--surface-2);font-weight:600;color:var(--text-2);font-size:12px}
+.quad .good{background:#eaf3fd}
+.quad .bad{background:#fdeeee}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;margin:8px 0}
+.flow span{border:1px solid var(--line);border-radius:8px;padding:3px 9px;background:#fff}
+.flow b{color:var(--text-3);font-weight:400}
+.varblock{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;background:#fdfdfc}
+.varblock > .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.varblock > .hd b{font-size:15px}
+.stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.stats b{color:var(--text);font-weight:600}
+code{font-family:var(--mono);font-size:12.5px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>DM送付先選定ラボ <span class="tag blue">アップリフト分析</span></h1>
+  <div class="sub">題材：休眠デビットカード会員への紙DMによる利用再開 ── 「送ったから戻ってくる人」を選ぶ</div>
+  <nav class="steps" id="nav"></nav>
+</header>
+<main id="main">
+
+<section class="step" id="s0">
+  <h2><span class="no">0</span>はじめに</h2>
+  <p class="lead">過去に送ったDMの結果から「送付による効果（アップリフト）」を顧客ごとに推定し、今回の送付先リストを作ります。インターネット接続は不要で、データはこのブラウザの外に出ません。</p>
+  <h3>なぜ「反応率」ではなく「効果」で選ぶのか</h3>
+  <p>DMを送った人の利用再開率が高くても、その人が<b>送らなくても戻ってきた</b>のであればDM代は無駄です。選ぶべきは、送った場合と送らなかった場合の利用再開確率の差が大きい人です。</p>
+  <div class="formula">効果（アップリフト）&nbsp; τ(<i>x</i>) = P(利用再開 | 送付, <i>x</i>) − P(利用再開 | 送付なし, <i>x</i>)</div>
+  <div class="quad" style="margin:12px 0">
+    <div class="h"></div><div class="h">送らなくても戻る</div><div class="h">送らないと戻らない</div>
+    <div class="h">送ると戻る</div><div>鉄板（送付不要）</div><div class="good"><b>説得可能（ここに送る）</b></div>
+    <div class="h">送っても戻らない</div><div class="bad">天邪鬼（送ると逆効果）</div><div>無関心（送付不要）</div>
+  </div>
+  <h3>分析の流れ</h3>
+  <div class="flow"><span>1 データ読込</span><b>→</b><span>2 前処理（欠損・外れ値・変数の表現）</span><b>→</b><span>3 交絡の確認</span><b>→</b><span>4 事前の変数重要度</span><b>→</b><span>5 線形モデル</span><b>→</b><span>6 検証</span><b>→</b><span>7 事後の変数重要度</span><b>→</b><span>8 送付先リスト</span></div>
+  <h3>必要なデータ（Excel .xlsx または CSV、1行目が列名）</h3>
+  <div class="grid2">
+    <div class="card"><h4>① 学習データ（過去のDM施策の結果）</h4>
+      <div class="small">顧客ID／特徴量（数値・0/1・カテゴリ）／<b>DM送付（0/1）</b>／<b>反応（0/1、例：利用再開）</b>。送付しなかった顧客（比較対象）が含まれていることが必須です。</div></div>
+    <div class="card"><h4>② 母集団データ（今回の送付候補）</h4>
+      <div class="small">顧客ID／学習データと同じ名前の特徴量。DM送付・反応の列は不要です。</div></div>
+  </div>
+  <h3>サンプルデータで試す</h3>
+  <p class="small muted">教材用の合成データです。過去の送付は「最終利用からの経過日数（180日・365日で区切ったルール）」と「給与振込の有無」で送付率を変えていたという設定で、交絡があります。年収は「給与振込なし かつ 金融商品保有なし」の先で欠損し、極端な外れ値も含みます。正解確認のため、<code>真の効果_教材用</code> 列も入っています（実データには存在しません）。</p>
+  <div class="row">
+    <label class="small">学習データの件数
+      <select id="sampleN"><option value="30000">30,000件（大きい場合）</option><option value="3000">3,000件（あまり大きくない場合）</option></select></label>
+    <button class="btn primary" id="btnSample">サンプルデータで始める</button>
+    <button class="btn" id="btnSampleDl">サンプルExcelをダウンロード</button>
+  </div>
+  <div id="sampleSt" class="note small" style="display:none"></div>
+</section>
+
+<section class="step" id="s1">
+  <h2><span class="no">1</span>データ読込</h2>
+  <p class="lead">学習データと母集団データを読み込み、各列の役割と型を確認します。</p>
+  <div class="grid2">
+    <label class="file"><input type="file" id="fTrain" accept=".xlsx,.csv,.txt"><b>① 学習データを選択</b><div class="small muted" id="fTrainSt">.xlsx / .csv</div></label>
+    <label class="file"><input type="file" id="fPop" accept=".xlsx,.csv,.txt"><b>② 母集団データを選択</b><div class="small muted" id="fPopSt">.xlsx / .csv</div></label>
+  </div>
+  <div id="schemaBox"></div>
+</section>
+
+<section class="step" id="s2">
+  <h2><span class="no">2</span>前処理</h2>
+  <p class="lead">外れ値 → 欠損 → 変数の表現 の順に決めます。処理の基準（閾値・補完値・区切り）は<b>学習データで決め、母集団にも同じものを適用</b>します。変更すると以降の結果が自動で再計算されます。</p>
+  <div id="prepBox"><div class="empty">データを読み込むと表示されます</div></div>
+</section>
+
+<section class="step" id="s3">
+  <h2><span class="no">3</span>交絡の確認</h2>
+  <p class="lead">過去の送付がランダムでないと、送付群と非送付群は顧客構成が違い、単純な比較では効果を見誤ります。</p>
+  <div id="confBox"><div class="empty">データを読み込むと表示されます</div></div>
+</section>
+
+<section class="step" id="s4">
+  <h2><span class="no">4</span>事前の変数重要度（モデルを組む前）</h2>
+  <p class="lead">「その変数の値によって効果がどれだけ変わるか」を1変数ずつ測り、モデルで交互作用に入れる変数を選びます。</p>
+  <div id="preBox"><div class="empty">データを読み込むと表示されます</div></div>
+</section>
+
+<section class="step" id="s5">
+  <h2><span class="no">5</span>線形モデル（交互作用つき）</h2>
+  <p class="lead">全変数で交絡を調整しつつ、選んだ変数との交互作用で「効果が人によってどう違うか」を推定します。</p>
+  <div id="modelBox"><div class="empty">データを読み込むと表示されます</div></div>
+</section>
+
+<section class="step" id="s6">
+  <h2><span class="no">6</span>検証</h2>
+  <p class="lead">学習に使っていない検証用データで、「効果が大きいと予測した人ほど、実際に効果が大きいか」を確かめます。</p>
+  <div id="valBox"><div class="empty">データを読み込むと表示されます</div></div>
+</section>
+
+<section class="step" id="s7">
+  <h2><span class="no">7</span>事後の変数重要度（モデルを組んだ後）</h2>
+  <p class="lead">推定した効果のばらつきへの寄与（モデルの中身の説明）と、外したときの性能低下（予測への貢献）を見ます。</p>
+  <div id="postBox"><div class="empty">データを読み込むと表示されます</div></div>
+</section>
+
+<section class="step" id="s8">
+  <h2><span class="no">8</span>送付先リストの作成と出力</h2>
+  <p class="lead">母集団の各顧客に効果を予測し、送付先を選んでExcelで出力します。</p>
+  <div id="listBox"><div class="empty">母集団データを読み込むと表示されます</div></div>
+</section>
+
+</main>
+<div id="tip"></div>
+<div class="busy" id="busy">計算中…</div>
+
+<script>
+/* ============================================================
+   アップリフト分析コア（ブラウザ／Node 共通・外部ライブラリなし）
+   ============================================================ */
+(function (root) {
+'use strict';
+
+/* ---------------- 乱数 ---------------- */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function makeRng(seed) {
+  const u = mulberry32(seed);
+  let spare = null;
+  const R = {
+    u,
+    norm() {
+      if (spare !== null) { const s = spare; spare = null; return s; }
+      let a; do { a = u(); } while (a <= 1e-12);
+      const b = u(), r = Math.sqrt(-2 * Math.log(a));
+      spare = r * Math.sin(2 * Math.PI * b);
+      return r * Math.cos(2 * Math.PI * b);
+    },
+    bern(p) { return u() < p ? 1 : 0; },
+    pois(l) {
+      if (l < 30) { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= u(); } while (p > L); return k - 1; }
+      return Math.max(0, Math.round(l + Math.sqrt(l) * R.norm()));
+    },
+    choice(ps) { const r = u(); let c = 0; for (let i = 0; i < ps.length; i++) { c += ps[i]; if (r < c) return i; } return ps.length - 1; },
+    expo(m) { return -Math.log(1 - u()) * m; }
+  };
+  return R;
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+/* ---------------- 教材用データ生成 ----------------
+   題材：休眠デビットカード会員への紙DMによる利用再開
+   ・効果（アップリフト）は経過日数に対して山型（最近すぎる＝送らなくても戻る、古すぎる＝戻らない）
+   ・年収は「利用しやすさ（ベースライン）」には効くが「DMの効果」には効かない
+   ・過去の送付は経過日数（180日/365日の境界）と給与振込で決めていた（交絡）
+   ・年収は給与振込＝0 かつ 金融商品保有＝0 の先で欠損
+*/
+const AGE_LV = ['20代', '30代', '40代', '50代', '60代以上'];
+function trueModel(x) {
+  const linc = clamp(Math.log(x.incTrue / 450), -1.5, 1.5);
+  let p0 = 0.015 + 0.16 * Math.exp(-(x.rec - 30) / 150) + 0.03 * x.kyu + 0.015 * x.furi + 0.035 * x.app
+         + 0.01 * x.kin + 0.002 * Math.min(x.atm, 20) + 0.05 * linc;
+  p0 = clamp(p0, 0.002, 0.9);
+  const lr = Math.log(x.rec / 240);
+  const tau = 0.065 * Math.exp(-lr * lr / (2 * 0.6 * 0.6)) + 0.02 * x.kyu + 0.008 * x.furi - 0.015 * x.app
+            + 0.015 * (x.age === 4) + 0.0012 * Math.min(x.atm, 20) + 0.004 * x.kin;
+  const p1 = clamp(p0 + tau, 0.001, 0.95);
+  return { p0, p1 };
+}
+function genData(n, seed, withOutcome) {
+  const R = makeRng(seed);
+  const header = ['顧客ID', '経過日数', '年代', '給与振込', '口座振替', 'アプリ利用', '金融商品保有', 'ATM利用回数', '年収'];
+  if (withOutcome) header.push('DM送付', '利用再開');
+  header.push('真の効果_教材用');
+  const rows = [header];
+  for (let i = 0; i < n; i++) {
+    const age = R.choice([0.15, 0.2, 0.22, 0.2, 0.23]);
+    let rec = Math.round(30 + R.expo(330)); if (rec > 1825) rec = 1825 - Math.floor(R.u() * 300);
+    const kyu = R.bern([0.45, 0.55, 0.55, 0.5, 0.2][age]);
+    const furi = R.bern(0.4 + 0.2 * kyu);
+    const app = R.bern(Math.max(0.03, [0.7, 0.62, 0.5, 0.35, 0.15][age] - 0.15 * (rec > 365)));
+    const kin = R.bern(0.08 + [0, 0, 0.05, 0.12, 0.15][age] + 0.08 * kyu);
+    let atm = R.pois(Math.max(0.5, 5 + 3 * (age === 4) - 2 * app + (1 - kyu)));
+    if (R.u() < 0.003) atm = 60 + Math.floor(R.u() * 140);
+    let inc = Math.exp(Math.log([330, 450, 560, 620, 380][age]) + 0.45 * R.norm());
+    if (R.u() < 0.004) inc *= 8 + R.u() * 25;
+    inc = Math.round(inc);
+    const x = { rec, age, kyu, furi, app, kin, atm, incTrue: inc };
+    const { p0, p1 } = trueModel(x);
+    const row = ['C' + String(seed % 100).padStart(2, '0') + String(i + 1).padStart(6, '0'), rec, AGE_LV[age], kyu, furi, app, kin, atm,
+      (kyu === 0 && kin === 0) ? null : inc];
+    if (withOutcome) {
+      const e = (rec <= 180 ? 0.6 : rec <= 365 ? 0.4 : 0.2) + 0.1 * kyu;
+      const T = R.bern(e);
+      const Y = R.bern(T ? p1 : p0);
+      row.push(T, Y);
+    }
+    row.push(Math.round((p1 - p0) * 1e5) / 1e5);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/* ---------------- ZIP / XLSX 読み書き ---------------- */
+async function streamBytes(u8, ts) {
+  const s = new Blob([u8]).stream().pipeThrough(ts);
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+const inflateRaw = u8 => streamBytes(u8, new DecompressionStream('deflate-raw'));
+const deflateRaw = u8 => streamBytes(u8, new CompressionStream('deflate-raw'));
+
+function readZip(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Excel(xlsx)形式として読み込めませんでした');
+  const cnt = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  const entries = {};
+  const td = new TextDecoder();
+  for (let k = 0; k < cnt; k++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) throw new Error('ZIPの中央ディレクトリが不正です');
+    const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true);
+    const nlen = dv.getUint16(off + 28, true), elen = dv.getUint16(off + 30, true), clen = dv.getUint16(off + 32, true);
+    const lho = dv.getUint32(off + 42, true);
+    const name = td.decode(u8.subarray(off + 46, off + 46 + nlen));
+    entries[name] = { method, csize, lho };
+    off += 46 + nlen + elen + clen;
+  }
+  return {
+    names: Object.keys(entries),
+    async get(name) {
+      const e = entries[name]; if (!e) return null;
+      const l = e.lho, n = dv.getUint16(l + 26, true), x = dv.getUint16(l + 28, true);
+      const data = u8.subarray(l + 30 + n + x, l + 30 + n + x + e.csize);
+      const out = e.method === 0 ? data : await inflateRaw(data);
+      return td.decode(out);
+    }
+  };
+}
+function xmlUnescape(s) {
+  if (s.indexOf('&') < 0) return s;
+  return s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (m, g) =>
+    g === 'lt' ? '<' : g === 'gt' ? '>' : g === 'amp' ? '&' : g === 'quot' ? '"' : g === 'apos' ? "'" :
+    g[1] === 'x' ? String.fromCodePoint(parseInt(g.slice(2), 16)) : String.fromCodePoint(parseInt(g.slice(1), 10)));
+}
+function colIndex(ref) {
+  let c = 0;
+  for (let i = 0; i < ref.length; i++) { const ch = ref.charCodeAt(i); if (ch < 65 || ch > 90) break; c = c * 26 + (ch - 64); }
+  return c - 1;
+}
+async function parseXlsx(buf) {
+  const z = readZip(new Uint8Array(buf));
+  let sheetPath = null;
+  const wb = await z.get('xl/workbook.xml');
+  const rels = await z.get('xl/_rels/workbook.xml.rels');
+  if (wb && rels) {
+    const sm = wb.match(/<(?:\w+:)?sheet\b[^>]*>/);
+    if (sm) {
+      const rid = (sm[0].match(/\s\w+:id="([^"]+)"/) || [])[1];
+      const relRe = /<(?:\w+:)?Relationship\b[^>]*>/g; let m;
+      while ((m = relRe.exec(rels))) {
+        const id = (m[0].match(/\sId="([^"]+)"/) || [])[1];
+        if (id === rid) {
+          let tgt = (m[0].match(/\sTarget="([^"]+)"/) || [])[1];
+          if (tgt) sheetPath = tgt.startsWith('/') ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
+        }
+      }
+    }
+  }
+  if (!sheetPath || !z.names.includes(sheetPath)) sheetPath = z.names.find(n => /^xl\/worksheets\/sheet\d*\.xml$/.test(n));
+  if (!sheetPath) throw new Error('ワークシートが見つかりません');
+  const ss = [];
+  const sst = await z.get('xl/sharedStrings.xml');
+  if (sst) {
+    const siRe = /<si>([\s\S]*?)<\/si>|<si\/>/g; let m;
+    while ((m = siRe.exec(sst))) {
+      const body = (m[1] || '').replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
+      let t = ''; const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g; let tm;
+      while ((tm = tRe.exec(body))) t += tm[1];
+      ss.push(xmlUnescape(t));
+    }
+  }
+  const xml = await z.get(sheetPath);
+  const rows = [];
+  const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g; let rm; let rIdx = -1;
+  const cRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  while ((rm = rowRe.exec(xml))) {
+    const ra = (rm[1].match(/\sr="(\d+)"/) || [])[1];
+    rIdx = ra ? (+ra - 1) : rIdx + 1;
+    const row = [];
+    const body = rm[2] || '';
+    let cm, cIdx = -1; cRe.lastIndex = 0;
+    while ((cm = cRe.exec(body))) {
+      const attrs = cm[1];
+      const ref = (attrs.match(/\sr="([A-Z]+)\d*"/) || [])[1];
+      cIdx = ref ? colIndex(ref) : cIdx + 1;
+      const t = (attrs.match(/\st="(\w+)"/) || [])[1] || 'n';
+      const inner = cm[2] || '';
+      let v = null;
+      if (t === 'inlineStr') {
+        let s = ''; const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g; let tm;
+        while ((tm = tRe.exec(inner.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')))) s += tm[1];
+        v = xmlUnescape(s);
+      } else {
+        const vm = inner.match(/<v>([\s\S]*?)<\/v>/);
+        if (vm) {
+          const raw = xmlUnescape(vm[1]);
+          if (t === 's') v = ss[+raw];
+          else if (t === 'str' || t === 'e') v = raw;
+          else if (t === 'b') v = raw === '1' ? 1 : 0;
+          else v = raw === '' ? null : +raw;
+        }
+      }
+      row[cIdx] = v;
+    }
+    rows[rIdx] = row;
+  }
+  const out = [];
+  for (let i = 0; i < rows.length; i++) out.push(rows[i] || []);
+  return out;
+}
+function parseCsvText(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = ''; rows.push(row); row = [];
+    } else f += ch;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.length > 1 || (r[0] !== undefined && r[0] !== '')).map(r => r.map(c => {
+    const s = c.trim(); if (s === '') return null;
+    const num = Number(s); return (!isNaN(num) && /^[-+]?(\d|\.\d)/.test(s)) ? num : s;
+  }));
+}
+function decodeText(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder('shift_jis').decode(buf); }
+}
+async function readTable(buf, fileName) {
+  const u8 = new Uint8Array(buf);
+  const isZip = u8[0] === 0x50 && u8[1] === 0x4b;
+  if (isZip) return parseXlsx(buf);
+  if (/\.xls$/i.test(fileName || '')) throw new Error('旧形式(.xls)は読めません。Excelで .xlsx として保存し直してください');
+  return parseCsvText(decodeText(buf));
+}
+
+/* XLSX 書き出し */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function makeZip(files) {
+  const te = new TextEncoder();
+  const parts = [], central = []; let offset = 0;
+  for (const f of files) {
+    const name = te.encode(f.name);
+    const data = typeof f.data === 'string' ? te.encode(f.data) : f.data;
+    const crc = crc32(data);
+    let comp = data, method = 0;
+    if (typeof CompressionStream !== 'undefined' && data.length > 512) {
+      try { const d = await deflateRaw(data); if (d.length < data.length) { comp = d; method = 8; } } catch (e) { /* 非圧縮で格納 */ }
+    }
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, method, true);
+    lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, comp.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), name, comp);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(10, method, true); ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, comp.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true);
+    ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    offset += 30 + name.length + comp.length;
+  }
+  const cdSize = central.reduce((s, a) => s + a.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  const all = [...parts, ...central, new Uint8Array(end.buffer)];
+  const total = all.reduce((s, a) => s + a.length, 0);
+  const out = new Uint8Array(total); let p = 0;
+  for (const a of all) { out.set(a, p); p += a.length; }
+  return out;
+}
+const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+function colName(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function sheetXml(rows) {
+  const out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r]; const cells = [];
+    for (let c = 0; c < row.length; c++) {
+      const v = row[c]; if (v === null || v === undefined || v === '') continue;
+      const ref = colName(c) + (r + 1);
+      if (typeof v === 'number' && isFinite(v)) cells.push('<c r="' + ref + '"' + (r === 0 ? ' s="1"' : '') + '><v>' + v + '</v></c>');
+      else cells.push('<c r="' + ref + '" t="inlineStr"' + (r === 0 ? ' s="1"' : '') + '><is><t>' + xmlEsc(v) + '</t></is></c>');
+    }
+    out.push('<row r="' + (r + 1) + '">' + cells.join('') + '</row>');
+  }
+  out.push('</sheetData></worksheet>');
+  return out.join('');
+}
+async function writeXlsx(sheets) {
+  const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>';
+  const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    sheets.map((s, i) => '<sheet name="' + xmlEsc(s.name).slice(0, 31) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>';
+  const wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') +
+    '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const files = [
+    { name: '[Content_Types].xml', data: ct }, { name: '_rels/.rels', data: rels },
+    { name: 'xl/workbook.xml', data: wb }, { name: 'xl/_rels/workbook.xml.rels', data: wbRels },
+    { name: 'xl/styles.xml', data: styles }
+  ];
+  sheets.forEach((s, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows) }));
+  return makeZip(files);
+}
+function toCsv(rows) {
+  return '﻿' + rows.map(r => r.map(v => {
+    if (v === null || v === undefined) return '';
+    const s = String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\r\n');
+}
+
+/* ---------------- 統計ユーティリティ ---------------- */
+function quantileSorted(s, q) {
+  if (!s.length) return NaN;
+  const h = (s.length - 1) * q, lo = Math.floor(h), hi = Math.ceil(h);
+  return s[lo] + (h - lo) * (s[hi] - s[lo]);
+}
+function sortedFinite(a) { const s = []; for (const v of a) if (v !== null && v !== undefined && isFinite(v)) s.push(+v); return s.sort((x, y) => x - y); }
+function mean(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+function sd(a) { const m = mean(a); let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - m) ** 2; return Math.sqrt(s / (a.length - 1)); }
+function cov(a, b) { const ma = mean(a), mb = mean(b); let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - ma) * (b[i] - mb); return s / (a.length - 1); }
+function gammaln(x) {
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = x, tmp = x + 5.5; tmp -= (x + 0.5) * Math.log(tmp);
+  let ser = 1.000000000190015; for (let j = 0; j < 6; j++) ser += c[j] / ++y;
+  return -tmp + Math.log(2.5066282746310005 * ser / x);
+}
+function gammq(a, x) {
+  if (x <= 0) return 1;
+  if (x < a + 1) {
+    let ap = a, sum = 1 / a, del = sum;
+    for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; }
+    return Math.max(0, 1 - sum * Math.exp(-x + a * Math.log(x) - gammaln(a)));
+  }
+  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+  for (let i = 1; i < 1000; i++) {
+    const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 1e-15) break;
+  }
+  return Math.exp(-x + a * Math.log(x) - gammaln(a)) * h;
+}
+const chi2sf = (w, df) => gammq(df / 2, w / 2);
+
+function cholesky(A, p) {
+  const L = new Float64Array(p * p);
+  for (let i = 0; i < p; i++) for (let j = 0; j <= i; j++) {
+    let s = A[i * p + j]; for (let k = 0; k < j; k++) s -= L[i * p + k] * L[j * p + k];
+    if (i === j) { if (s <= 0) s = 1e-300; L[i * p + i] = Math.sqrt(s); } else L[i * p + j] = s / L[j * p + j];
+  }
+  return L;
+}
+function cholSolve(L, p, b) {
+  const y = new Float64Array(p);
+  for (let i = 0; i < p; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L[i * p + k] * y[k]; y[i] = s / L[i * p + i]; }
+  const x = new Float64Array(p);
+  for (let i = p - 1; i >= 0; i--) { let s = y[i]; for (let k = i + 1; k < p; k++) s -= L[k * p + i] * x[k]; x[i] = s / L[i * p + i]; }
+  return x;
+}
+function cholInverse(L, p) {
+  const inv = new Float64Array(p * p), e = new Float64Array(p);
+  for (let j = 0; j < p; j++) { e.fill(0); e[j] = 1; const c = cholSolve(L, p, e); for (let i = 0; i < p; i++) inv[i * p + j] = c[i]; }
+  return inv;
+}
+function subInverse(V, p, idx) {
+  const m = idx.length, A = new Float64Array(m * m);
+  for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) A[a * m + b] = V[idx[a] * p + idx[b]];
+  return { L: cholesky(A, m), m };
+}
+/* OLS（HC1頑健分散つき）。cols: Float64Array の配列（切片列を含める） */
+function ols(cols, y, robust) {
+  const p = cols.length, n = y.length;
+  const XtX = new Float64Array(p * p), Xty = new Float64Array(p);
+  for (let j = 0; j < p; j++) {
+    const cj = cols[j]; let s = 0;
+    for (let i = 0; i < n; i++) s += cj[i] * y[i];
+    Xty[j] = s;
+    for (let k = 0; k <= j; k++) { const ck = cols[k]; let t = 0; for (let i = 0; i < n; i++) t += cj[i] * ck[i]; XtX[j * p + k] = t; XtX[k * p + j] = t; }
+  }
+  let tr = 0; for (let j = 0; j < p; j++) tr += XtX[j * p + j];
+  const lam = 1e-10 * tr / p;
+  const A = XtX.slice(); for (let j = 0; j < p; j++) A[j * p + j] += lam;
+  const L = cholesky(A, p);
+  const beta = cholSolve(L, p, Xty);
+  const fit = new Float64Array(n);
+  for (let j = 0; j < p; j++) { const b = beta[j], c = cols[j]; if (b !== 0) for (let i = 0; i < n; i++) fit[i] += b * c[i]; }
+  let rss = 0, tss = 0; const ym = mean(y);
+  const res = new Float64Array(n);
+  for (let i = 0; i < n; i++) { res[i] = y[i] - fit[i]; rss += res[i] * res[i]; tss += (y[i] - ym) ** 2; }
+  const out = { beta, fit, res, r2: 1 - rss / tss, n, p };
+  if (robust) {
+    const inv = cholInverse(L, p);
+    const M = new Float64Array(p * p), xi = new Float64Array(p);
+    for (let i = 0; i < n; i++) {
+      const e2 = res[i] * res[i]; if (e2 === 0) continue;
+      for (let j = 0; j < p; j++) xi[j] = cols[j][i];
+      for (let j = 0; j < p; j++) { const a = e2 * xi[j]; if (a === 0) continue; for (let k = 0; k <= j; k++) M[j * p + k] += a * xi[k]; }
+    }
+    for (let j = 0; j < p; j++) for (let k = 0; k < j; k++) M[k * p + j] = M[j * p + k];
+    const T1 = new Float64Array(p * p);
+    for (let i = 0; i < p; i++) for (let k = 0; k < p; k++) { let s = 0; for (let j = 0; j < p; j++) s += inv[i * p + j] * M[j * p + k]; T1[i * p + k] = s; }
+    const V = new Float64Array(p * p), adj = n / Math.max(1, n - p);
+    for (let i = 0; i < p; i++) for (let k = 0; k < p; k++) { let s = 0; for (let j = 0; j < p; j++) s += T1[i * p + j] * inv[j * p + k]; V[i * p + k] = s * adj; }
+    out.V = V;
+    out.se = Array.from({ length: p }, (_, j) => Math.sqrt(Math.max(V[j * p + j], 0)));
+  }
+  return out;
+}
+function wald(model, idx) {
+  if (!idx.length) return { w: 0, df: 0, p: 1 };
+  const { L, m } = subInverse(model.V, model.p, idx);
+  const b = Float64Array.from(idx.map(i => model.beta[i]));
+  const x = cholSolve(L, m, b);
+  let w = 0; for (let i = 0; i < m; i++) w += b[i] * x[i];
+  return { w, df: m, p: chi2sf(w, m) };
+}
+
+/* ---------------- 型・役割の自動判定 ---------------- */
+function tableToColumns(rows) {
+  const header = (rows[0] || []).map((h, i) => (h === null || h === undefined || h === '') ? '列' + (i + 1) : String(h).trim());
+  const n = rows.length - 1;
+  const cols = {};
+  header.forEach((h, j) => {
+    const a = new Array(n);
+    for (let i = 0; i < n; i++) { const v = rows[i + 1][j]; a[i] = (v === undefined || v === '') ? null : v; }
+    cols[h] = a;
+  });
+  return { header, cols, n };
+}
+function guessSchema(data) {
+  const sch = {};
+  for (const h of data.header) {
+    const a = data.cols[h];
+    let nNum = 0, nStr = 0, nMiss = 0; const uniq = new Set();
+    for (const v of a) {
+      if (v === null) { nMiss++; continue; }
+      if (typeof v === 'number') nNum++; else { const x = Number(v); if (String(v).trim() !== '' && !isNaN(x)) nNum++; else nStr++; }
+      if (uniq.size < 60) uniq.add(v);
+    }
+    let type = 'cont';
+    if (nStr > 0) type = 'cat';
+    else if ([...uniq].every(v => +v === 0 || +v === 1)) type = 'bin';
+    let role = 'feature';
+    if (/id$|ＩＤ|番号|^id/i.test(h)) role = 'id';
+    else if (/真の効果|true/i.test(h)) role = 'truth';
+    else if (/送付|treat/i.test(h) && type === 'bin') role = 'treat';
+    else if (/再開|反応|申込|outcome|response/i.test(h) && type === 'bin') role = 'outcome';
+    else if (type === 'cat' && uniq.size >= 59) role = 'ignore';
+    sch[h] = { role, type, nMiss, nUniq: uniq.size };
+  }
+  return sch;
+}
+function toNum(v) { if (v === null || v === undefined) return null; if (typeof v === 'number') return v; const x = Number(v); return isNaN(x) ? null : x; }
+
+/* ---------------- 前処理（学習データで決めて母集団に適用） ---------------- */
+function fmtNum(x) {
+  if (!isFinite(x)) return String(x);
+  const a = Math.abs(x);
+  if (a >= 100) return Math.round(x).toLocaleString('ja-JP');
+  if (a >= 10) return (Math.round(x * 10) / 10).toString();
+  return (Math.round(x * 100) / 100).toString();
+}
+function parseEdges(s) {
+  if (!s) return null;
+  const e = String(s).split(/[,、\s]+/).map(Number).filter(x => isFinite(x));
+  return e.length ? [...new Set(e)].sort((a, b) => a - b) : null;
+}
+function binLabels(edges) {
+  const lab = []; const f = fmtNum;
+  if (!edges.length) return ['全体'];
+  lab.push('≤' + f(edges[0]));
+  for (let i = 1; i < edges.length; i++) lab.push(f(edges[i - 1]) + '超〜' + f(edges[i]));
+  lab.push(f(edges[edges.length - 1]) + '超');
+  return lab;
+}
+function binOf(x, edges) { let b = 0; while (b < edges.length && x > edges[b]) b++; return b; }
+function quintileEdges(sorted, k) {
+  const e = []; for (let i = 1; i < k; i++) e.push(quantileSorted(sorted, i / k));
+  return [...new Set(e.map(v => Math.round(v * 1000) / 1000))];
+}
+
+/* settings.vars[name] = { outlier:'none'|'winsor'|'cap'|'log'|'iqrdrop', winsorP, capValue,
+                           missing:'median'|'groupmedian'|'drop', groupVar, repr:'linear'|'bins', edges:'90,180' } */
+function fitPrep(train, schema, settings) {
+  const feats = train.header.filter(h => schema[h].role === 'feature');
+  const vars = [];
+  for (const name of feats) {
+    const sc = schema[name], st = settings.vars[name] || {};
+    const raw = train.cols[name];
+    const v = { name, type: sc.type };
+    if (sc.type === 'cont') {
+      const x = raw.map(toNum); const s = sortedFinite(x);
+      v.nMiss = x.filter(a => a === null).length;
+      v.outlier = st.outlier || 'none';
+      v.repr = st.repr || 'linear';
+      v.missing = st.missing || 'median';
+      v.groupVar = st.groupVar || null;
+      const q1 = quantileSorted(s, 0.25), q3 = quantileSorted(s, 0.75), iqr = q3 - q1;
+      v.stats = { min: s[0], p01: quantileSorted(s, 0.01), q1, med: quantileSorted(s, 0.5), q3, p99: quantileSorted(s, 0.99), max: s[s.length - 1], mean: mean(s), n: s.length };
+      v.lo = -Infinity; v.hi = Infinity;
+      if (v.outlier === 'winsor') { const p = st.winsorP ?? 0.01; v.winsorP = p; v.lo = quantileSorted(s, p); v.hi = quantileSorted(s, 1 - p); }
+      else if (v.outlier === 'cap') { v.hi = isFinite(+st.capValue) && st.capValue !== '' && st.capValue !== null ? +st.capValue : quantileSorted(s, 0.99); v.capValue = v.hi; }
+      else if (v.outlier === 'iqrdrop') { v.lo = q1 - 3 * iqr; v.hi = q3 + 3 * iqr; }
+      v.edges = parseEdges(st.edges) || quintileEdges(s, 5);
+      v.labels = binLabels(v.edges);
+      // 外れ値で除外される行
+      // 変換後の値で補完値を決める
+      const tr = a => v.outlier === 'log' ? Math.log1p(Math.max(a, 0)) : clamp(a, v.lo, v.hi);
+      v.tr = tr;
+      const keepIdx = [];
+      for (let i = 0; i < x.length; i++) if (x[i] !== null && !(v.outlier === 'iqrdrop' && (x[i] < v.lo || x[i] > v.hi))) keepIdx.push(i);
+      const tv = keepIdx.map(i => tr(x[i])).sort((a, b) => a - b);
+      v.impute = quantileSorted(tv, 0.5);
+      if (v.missing === 'groupmedian' && v.groupVar && train.cols[v.groupVar]) {
+        const g = train.cols[v.groupVar]; const by = {};
+        for (const i of keepIdx) { const k = String(g[i]); (by[k] = by[k] || []).push(tr(x[i])); }
+        v.groupImpute = {}; for (const k in by) v.groupImpute[k] = quantileSorted(by[k].sort((a, b) => a - b), 0.5);
+      }
+      v.flag = v.nMiss > 0 && v.missing !== 'drop';
+    } else if (sc.type === 'bin') {
+      const x = raw.map(toNum);
+      v.nMiss = x.filter(a => a === null).length;
+      const ones = x.filter(a => a === 1).length, zeros = x.filter(a => a === 0).length;
+      v.impute = ones > zeros ? 1 : 0; v.flag = v.nMiss > 0;
+    } else {
+      const lv = new Map();
+      for (const a of raw) { const k = a === null ? '(欠損)' : String(a); lv.set(k, (lv.get(k) || 0) + 1); }
+      v.levels = [...lv.keys()].sort((a, b) => a.localeCompare(b, 'ja'));
+      v.counts = v.levels.map(k => lv.get(k));
+      v.base = v.levels[0];
+      v.nMiss = lv.get('(欠損)') || 0;
+    }
+    vars.push(v);
+  }
+  return { vars, feats };
+}
+/* 前処理の適用。戻り値: groups（変数→設計列）、keep（学習で使う行/母集団でスコア可能な行）ほか */
+function applyPrep(data, prep, isTrain) {
+  const n = data.n;
+  const keep = new Uint8Array(n).fill(1);
+  const groups = {}, values = {}; const notes = {};
+  for (const v of prep.vars) {
+    const raw = data.cols[v.name] || new Array(n).fill(null);
+    if (v.type === 'cont') {
+      const x = raw.map(toNum);
+      let nClip = 0, nDrop = 0, nMissDrop = 0;
+      for (let i = 0; i < n; i++) {
+        if (x[i] === null) { if (v.missing === 'drop') { keep[i] = 0; nMissDrop++; } continue; }
+        if (v.outlier !== 'log' && (x[i] < v.lo || x[i] > v.hi)) {
+          if (v.outlier === 'iqrdrop' && isTrain) { keep[i] = 0; nDrop++; } else nClip++;
+        }
+      }
+      notes[v.name] = { nClip, nDrop, nMissDrop };
+      const val = new Float64Array(n);
+      const g = v.groupImpute ? (data.cols[v.groupVar] || []) : null;
+      for (let i = 0; i < n; i++) {
+        if (x[i] === null) val[i] = (g && v.groupImpute[String(g[i])] !== undefined) ? v.groupImpute[String(g[i])] : v.impute;
+        else val[i] = v.tr(x[i]);
+      }
+      values[v.name] = val;
+      const cols = [];
+      if (v.repr === 'bins') {
+        for (let b = 1; b <= v.edges.length; b++) {
+          const c = new Float64Array(n);
+          for (let i = 0; i < n; i++) if (x[i] !== null && binOf(x[i], v.edges) === b) c[i] = 1;
+          cols.push({ name: v.name + '[' + v.labels[b] + ']', arr: c });
+        }
+      } else {
+        cols.push({ name: v.name + (v.outlier === 'log' ? '(対数)' : ''), arr: val });
+      }
+      if (v.flag) { const c = new Float64Array(n); for (let i = 0; i < n; i++) if (x[i] === null) c[i] = 1; cols.push({ name: v.name + '_欠損', arr: c }); }
+      groups[v.name] = cols;
+    } else if (v.type === 'bin') {
+      const x = raw.map(toNum); const c = new Float64Array(n), f = new Float64Array(n);
+      for (let i = 0; i < n; i++) { if (x[i] === null) { c[i] = v.impute; f[i] = 1; } else c[i] = x[i] ? 1 : 0; }
+      values[v.name] = c;
+      groups[v.name] = [{ name: v.name, arr: c }].concat(v.flag ? [{ name: v.name + '_欠損', arr: f }] : []);
+    } else {
+      let unseen = 0;
+      const lvIdx = new Map(v.levels.map((k, i) => [k, i]));
+      const code = new Int32Array(n);
+      for (let i = 0; i < n; i++) {
+        const k = raw[i] === null ? '(欠損)' : String(raw[i]);
+        const j = lvIdx.get(k); if (j === undefined) { unseen++; code[i] = 0; } else code[i] = j;
+      }
+      notes[v.name] = { unseen };
+      values[v.name] = code;
+      const cols = [];
+      for (let j = 1; j < v.levels.length; j++) {
+        const c = new Float64Array(n); for (let i = 0; i < n; i++) if (code[i] === j) c[i] = 1;
+        cols.push({ name: v.name + '=' + v.levels[j], arr: c });
+      }
+      groups[v.name] = cols;
+    }
+  }
+  return { groups, values, keep, notes, n };
+}
+function sliceArr(a, idx) { const out = new (a.constructor === Array ? Array : a.constructor)(idx.length); for (let i = 0; i < idx.length; i++) out[i] = a[idx[i]]; return out; }
+function sliceGroups(groups, idx) { const g = {}; for (const k in groups) g[k] = groups[k].map(c => ({ name: c.name, arr: sliceArr(c.arr, idx) })); return g; }
+
+/* 設計行列 */
+function buildDesign(groups, order, n, T, inter) {
+  const cols = [new Float64Array(n).fill(1)], names = ['(切片)'], gmap = {};
+  let tIdx = -1;
+  if (T) { cols.push(T); names.push('DM送付 (τ)'); tIdx = 1; }
+  for (const v of order) { gmap[v] = { main: [], inter: [] }; for (const c of groups[v]) { gmap[v].main.push(cols.length); cols.push(c.arr); names.push(c.name); } }
+  if (T && inter) for (const v of order) if (inter.has(v)) {
+    for (const c of groups[v]) {
+      const a = new Float64Array(n); for (let i = 0; i < n; i++) a[i] = T[i] * c.arr[i];
+      gmap[v].inter.push(cols.length); cols.push(a); names.push('送付×' + c.name);
+    }
+  }
+  return { cols, names, gmap, tIdx };
+}
+/* CATE = τ + Σγ z（新しいデータに対して） */
+function cateFor(model, design, groups, order, inter, n) {
+  const out = new Float64Array(n).fill(model.beta[design.tIdx]);
+  for (const v of order) if (inter.has(v)) design.gmap[v].inter.forEach((ci, k) => {
+    const g = model.beta[ci], a = groups[v][k].arr; for (let i = 0; i < n; i++) out[i] += g * a[i];
+  });
+  return out;
+}
+function predictMain(model, design, groups, order, n) {
+  const out = new Float64Array(n).fill(model.beta[0]);
+  for (const v of order) design.gmap[v].main.forEach((ci, k) => {
+    const b = model.beta[ci], a = groups[v][k].arr; for (let i = 0; i < n; i++) out[i] += b * a[i];
+  });
+  return out;
+}
+
+/* IPW（Hajek）によるアップリフト推定 */
+function hajek(Y, T, e, idx) {
+  let swT = 0, syT = 0, swC = 0, syC = 0, nT = 0, nC = 0;
+  const it = idx || null, m = it ? it.length : Y.length;
+  for (let k = 0; k < m; k++) {
+    const i = it ? it[k] : k;
+    if (T[i]) { const w = 1 / e[i]; swT += w; syT += w * Y[i]; nT++; } else { const w = 1 / (1 - e[i]); swC += w; syC += w * Y[i]; nC++; }
+  }
+  const pT = syT / swT, pC = syC / swC;
+  let vT = 0, vC = 0;
+  for (let k = 0; k < m; k++) {
+    const i = it ? it[k] : k;
+    if (T[i]) { const w = 1 / e[i]; vT += w * w * (Y[i] - pT) ** 2; } else { const w = 1 / (1 - e[i]); vC += w * w * (Y[i] - pC) ** 2; }
+  }
+  return { u: pT - pC, se: Math.sqrt(vT / (swT * swT) + vC / (swC * swC)), pT, pC, nT, nC, n: m };
+}
+/* 変数を区間に分ける（事前重要度・ピボット用） */
+function binsForVar(v, data, edgesOverride) {
+  const raw = data.cols[v.name]; const n = data.n;
+  const code = new Int32Array(n); let labels;
+  if (v.type === 'cont') {
+    const edges = edgesOverride || (v.repr === 'bins' ? v.edges : quintileEdges(sortedFinite(raw.map(toNum)), 5));
+    labels = binLabels(edges); let hasMiss = false;
+    for (let i = 0; i < n; i++) { const x = toNum(raw[i]); if (x === null) { code[i] = labels.length; hasMiss = true; } else code[i] = binOf(x, edges); }
+    if (hasMiss) labels = labels.concat(['欠損']);
+  } else if (v.type === 'bin') {
+    labels = ['0', '1']; let hasMiss = false;
+    for (let i = 0; i < n; i++) { const x = toNum(raw[i]); if (x === null) { code[i] = 2; hasMiss = true; } else code[i] = x ? 1 : 0; }
+    if (hasMiss) labels.push('欠損');
+  } else {
+    labels = v.levels.slice(); const m = new Map(labels.map((k, i) => [k, i]));
+    for (let i = 0; i < n; i++) { const k = raw[i] === null ? '(欠損)' : String(raw[i]); code[i] = m.has(k) ? m.get(k) : 0; }
+  }
+  return { code, labels };
+}
+
+/* ---------------- 段階1：データ・前処理・交絡・事前重要度 ---------------- */
+function splitIndex(n, frac, seed, keep) {
+  const R = makeRng(seed); const tr = [], va = [];
+  for (let i = 0; i < n; i++) { if (keep && !keep[i]) continue; (R.u() < frac ? tr : va).push(i); }
+  return { tr: Int32Array.from(tr), va: Int32Array.from(va) };
+}
+function smd(a, b, wa, wb) {
+  const ws = (x, w) => { let sw = 0, s = 0; for (let i = 0; i < x.length; i++) { const ww = w ? w[i] : 1; sw += ww; s += ww * x[i]; } const m = s / sw; let v = 0; for (let i = 0; i < x.length; i++) { const ww = w ? w[i] : 1; v += ww * (x[i] - m) ** 2; } return [m, v / sw]; };
+  const [m1, v1] = ws(a, wa), [m0, v0] = ws(b, wb);
+  const d = Math.sqrt((v1 + v0) / 2); return d > 0 ? (m1 - m0) / d : 0;
+}
+
+function stage1(train, schema, settings) {
+  const tCol = train.header.find(h => schema[h].role === 'treat');
+  const yCol = train.header.find(h => schema[h].role === 'outcome');
+  if (!tCol || !yCol) throw new Error('学習データに「DM送付（0/1）」と「反応（0/1）」の列を指定してください');
+  const truthCol = train.header.find(h => schema[h].role === 'truth') || null;
+  const prep = fitPrep(train, schema, settings);
+  const ap = applyPrep(train, prep, true);
+  const Tall = Float64Array.from(train.cols[tCol].map(v => toNum(v) ? 1 : 0));
+  const Yall = Float64Array.from(train.cols[yCol].map(v => toNum(v) ? 1 : 0));
+  // 送付・反応が欠損の行は除外
+  for (let i = 0; i < train.n; i++) if (toNum(train.cols[tCol][i]) === null || toNum(train.cols[yCol][i]) === null) ap.keep[i] = 0;
+  const sp = splitIndex(train.n, settings.trainFrac ?? 0.7, settings.seed ?? 42, ap.keep);
+  const order = prep.feats;
+  const Gtr = sliceGroups(ap.groups, sp.tr), Gva = sliceGroups(ap.groups, sp.va);
+  const T = sliceArr(Tall, sp.tr), Y = sliceArr(Yall, sp.tr), Tv = sliceArr(Tall, sp.va), Yv = sliceArr(Yall, sp.va);
+  const ntr = sp.tr.length, nva = sp.va.length;
+  const truth = truthCol ? Float64Array.from(train.cols[truthCol].map(v => toNum(v) ?? NaN)) : null;
+
+  // 傾向スコア（線形確率モデル）
+  const dP = buildDesign(Gtr, order, ntr, null, null);
+  const mP = ols(dP.cols, T, false);
+  const clipE = settings.clipE ?? 0.02;
+  const eRaw = mP.fit;
+  const e = Float64Array.from(eRaw, x => clamp(x, clipE, 1 - clipE));
+  let nClipE = 0; for (const x of eRaw) if (x < clipE || x > 1 - clipE) nClipE++;
+  const dPv = buildDesign(Gva, order, nva, null, null);
+  const ev = Float64Array.from(predictMain(mP, dPv, Gva, order, nva), x => clamp(x, clipE, 1 - clipE));
+
+  // 傾向スコアのヒストグラム
+  const hb = 20, histT = new Array(hb).fill(0), histC = new Array(hb).fill(0);
+  for (let i = 0; i < ntr; i++) { const b = Math.min(hb - 1, Math.max(0, Math.floor(eRaw[i] * hb))); (T[i] ? histT : histC)[b]++; }
+
+  // バランス（標準化差）
+  const wIPW = Float64Array.from(T, (t, i) => t ? 1 / e[i] : 1 / (1 - e[i]));
+  const idxT = [], idxC = []; for (let i = 0; i < ntr; i++) (T[i] ? idxT : idxC).push(i);
+  const balance = [];
+  for (const v of order) for (const c of Gtr[v]) {
+    const a = idxT.map(i => c.arr[i]), b = idxC.map(i => c.arr[i]);
+    balance.push({ v, name: c.name, before: smd(a, b), after: smd(a, b, idxT.map(i => wIPW[i]), idxC.map(i => wIPW[i])) });
+  }
+
+  // 平均効果（ATE）の比較
+  const ate = [];
+  const naive = hajek(Y, T, new Float64Array(ntr).fill(0.5));
+  ate.push({ key: 'naive', label: '単純な群間差（送付群−非送付群）', u: naive.u, se: naive.se });
+  {
+    const linSettings = JSON.parse(JSON.stringify(settings));
+    for (const k in linSettings.vars) linSettings.vars[k].repr = 'linear';
+    for (const v of order) if (schema[v].type === 'cont') { linSettings.vars[v] = linSettings.vars[v] || {}; linSettings.vars[v].repr = 'linear'; }
+    const prepL = fitPrep(train, schema, linSettings); const apL = applyPrep(train, prepL, true);
+    const GL = sliceGroups(apL.groups, sp.tr); const dL = buildDesign(GL, order, ntr, T, null); const mL = ols(dL.cols, Y, true);
+    ate.push({ key: 'reglin', label: '回帰調整（連続変数をすべて線形項で投入）', u: mL.beta[1], se: mL.se[1] });
+  }
+  const dM = buildDesign(Gtr, order, ntr, T, null); const mM = ols(dM.cols, Y, true);
+  ate.push({ key: 'reg', label: '回帰調整（現在の変数表現：ビン化を反映）', u: mM.beta[1], se: mM.se[1] });
+  const ipw = hajek(Y, T, e);
+  ate.push({ key: 'ipw', label: '傾向スコアによる重み付け（IPW）', u: ipw.u, se: ipw.se });
+  if (truth) { const tt = sliceArr(truth, sp.tr); ate.push({ key: 'truth', label: '【教材用】真の平均効果', u: mean(tt), se: null }); }
+
+  // 事前重要度 A1：区間別アップリフトのばらつき（ノイズ補正）
+  const e05 = new Float64Array(ntr).fill(0.5);
+  const A1 = {}, pivots = {};
+  for (const v of prep.vars) {
+    const { code, labels } = binsForVar(v, train);
+    const c = sliceArr(code, sp.tr);
+    const res = {};
+    for (const mode of ['naive', 'ipw']) {
+      const ee = mode === 'ipw' ? e : e05;
+      const bins = [];
+      for (let b = 0; b < labels.length; b++) {
+        const idx = []; for (let i = 0; i < ntr; i++) if (c[i] === b) idx.push(i);
+        let nT = 0; for (const i of idx) nT += T[i];
+        const ok = idx.length > 0 && nT > 0 && nT < idx.length;
+        const h = ok ? hajek(Y, T, ee, idx) : null;
+        let sendRate = idx.length ? nT / idx.length : NaN;
+        let yRate = 0; for (const i of idx) yRate += Y[i]; yRate = idx.length ? yRate / idx.length : NaN;
+        bins.push({ label: labels[b], n: idx.length, w: idx.length / ntr, u: h ? h.u : NaN, se: h ? h.se : NaN, sendRate, yRate, pT: h ? h.pT : NaN, pC: h ? h.pC : NaN });
+      }
+      const ok = bins.filter(b => isFinite(b.u)); const W = ok.reduce((s, b) => s + b.w, 0);
+      const ub = ok.reduce((s, b) => s + b.w * b.u, 0) / W;
+      const raw = ok.reduce((s, b) => s + b.w * (b.u - ub) ** 2, 0) / W;
+      const noise = ok.reduce((s, b) => s + b.w * b.se * b.se, 0) / W;
+      res[mode] = { bins, rawSD: Math.sqrt(raw), H: raw - noise, sd: Math.sqrt(Math.max(0, raw - noise)), noiseSD: Math.sqrt(noise) };
+    }
+    A1[v.name] = res;
+    pivots[v.name] = res.naive.bins;
+  }
+
+  // 事前重要度 A2：交互作用を1変数ずつ（主効果は全変数で調整）
+  const A2 = {};
+  for (const v of order) {
+    const wMain = wald(mM, dM.gmap[v].main);
+    const d = buildDesign(Gtr, order, ntr, T, new Set([v]));
+    const m = ols(d.cols, Y, true);
+    const wI = wald(m, d.gmap[v].inter);
+    const contrib = new Float64Array(ntr);
+    d.gmap[v].inter.forEach((ci, k) => { const g = m.beta[ci], a = Gtr[v][k].arr; for (let i = 0; i < ntr; i++) contrib[i] += g * a[i]; });
+    A2[v] = { mainW: wMain.w, mainDf: wMain.df, mainP: wMain.p, interW: wI.w, interDf: wI.df, interP: wI.p, sd: sd(contrib) };
+  }
+  // 事前重要度 A3：変換アウトカム Y* = Y(T−e)/(e(1−e))
+  const Ystar = Float64Array.from(Y, (y, i) => y * (T[i] - e[i]) / (e[i] * (1 - e[i])));
+  const A3 = {};
+  for (const v of order) {
+    const cols = [new Float64Array(ntr).fill(1)].concat(Gtr[v].map(c => c.arr));
+    const m = ols(cols, Ystar, false);
+    const k = cols.length - 1;
+    const adj = 1 - (1 - m.r2) * (ntr - 1) / (ntr - k - 1);
+    A3[v] = { r2: m.r2, adjR: Math.sqrt(Math.max(0, adj)) };
+  }
+  // 年収などの欠損パターン（欠損率を2値変数別に）
+  const missPattern = {};
+  for (const v of prep.vars) if (v.nMiss > 0) {
+    const raw = train.cols[v.name]; const rows = [];
+    for (const w of prep.vars) if (w.type === 'bin') {
+      const x = train.cols[w.name].map(toNum);
+      const r = [0, 1].map(val => { let n = 0, m = 0; for (let i = 0; i < train.n; i++) if (x[i] === val) { n++; if (raw[i] === null) m++; } return { n, rate: n ? m / n : NaN }; });
+      rows.push({ by: w.name, r0: r[0], r1: r[1] });
+    }
+    missPattern[v.name] = { rate: v.nMiss / train.n, rows };
+  }
+  const suggest = order.filter(v => A2[v].interP < 0.05);
+  return {
+    tCol, yCol, truthCol, prep, ap, sp, order, Gtr, Gva, T, Y, Tv, Yv, ntr, nva, e, ev, eRaw, nClipE, clipE, histT, histC,
+    balance, ate, A1, A2, A3, pivots, missPattern, suggest, truth,
+    nKeep: ap.keep.reduce((s, x) => s + x, 0), nAll: train.n,
+    sendRate: mean(T), yRate: mean(Y), mM, dM
+  };
+}
+
+/* ---------------- 段階2：モデル・検証・事後重要度 ---------------- */
+function upliftCurve(cate, Y, T, e, truth) {
+  const n = cate.length; const ord = Array.from({ length: n }, (_, i) => i).sort((a, b) => cate[b] - cate[a]);
+  let wT = 0, yT = 0, wC = 0, yC = 0, tsum = 0;
+  const G = new Float64Array(n + 1), TG = truth ? new Float64Array(n + 1) : null;
+  for (let k = 0; k < n; k++) {
+    const i = ord[k];
+    if (T[i]) { const w = 1 / e[i]; wT += w; yT += w * Y[i]; } else { const w = 1 / (1 - e[i]); wC += w; yC += w * Y[i]; }
+    G[k + 1] = (wT > 0 && wC > 0) ? (yT / wT - yC / wC) * (k + 1) : 0;
+    if (truth) { tsum += truth[i]; TG[k + 1] = tsum; }
+  }
+  let area = 0; for (let k = 1; k <= n; k++) area += G[k] - (k / n) * G[n];
+  const qini = area / n / n;
+  let tq = null; if (truth) { let a = 0; for (let k = 1; k <= n; k++) a += TG[k] - (k / n) * TG[n]; tq = a / n / n; }
+  const pts = []; const M = 50;
+  for (let m = 0; m <= M; m++) { const k = Math.round(m / M * n); pts.push({ f: k / n, g: G[k] / n, r: (k / n) * G[n] / n, t: truth ? TG[k] / n : null }); }
+  return { qini, trueQini: tq, pts, ord };
+}
+function deciles(cate, Y, T, e, truth, ord) {
+  const n = cate.length, out = [];
+  for (let d = 0; d < 10; d++) {
+    const a = Math.floor(d * n / 10), b = Math.floor((d + 1) * n / 10);
+    const idx = ord.slice(a, b);
+    const h = hajek(Y, T, e, idx), hn = hajek(Y, T, new Float64Array(n).fill(0.5), idx);
+    let pm = 0, tm = 0; for (const i of idx) { pm += cate[i]; if (truth) tm += truth[i]; }
+    out.push({ d: d + 1, n: idx.length, pred: pm / idx.length, act: h.u, se: h.se, naive: hn.u, truth: truth ? tm / idx.length : null, nT: h.nT, nC: h.nC });
+  }
+  return out;
+}
+function stage2(s1, inter) {
+  const { Gtr, Gva, order, T, Y, Tv, Yv, ntr, nva, e, ev } = s1;
+  const I = new Set(inter);
+  const d = buildDesign(Gtr, order, ntr, T, I);
+  const m = ols(d.cols, Y, true);
+  const coef = d.names.map((nm, j) => ({ name: nm, b: m.beta[j], se: m.se[j], t: m.beta[j] / m.se[j], kind: j === 0 ? 'int' : j === d.tIdx ? 'tau' : d.names[j].startsWith('送付×') ? 'inter' : 'main' }));
+  const cTr = cateFor(m, d, Gtr, order, I, ntr);
+  const dv = buildDesign(Gva, order, nva, Tv, I);
+  const cVa = cateFor(m, dv, Gva, order, I, nva);
+  const truthVa = s1.truth ? sliceArr(s1.truth, s1.sp.va) : null;
+  const uc = upliftCurve(cVa, Yv, Tv, ev, truthVa);
+  const dec = deciles(cVa, Yv, Tv, ev, truthVa, uc.ord);
+  let corrTruth = null; if (truthVa) corrTruth = cov(cVa, truthVa) / (sd(cVa) * sd(truthVa));
+
+  // B1：CATEの分散分解
+  const varC = cov(cTr, cTr); const B1 = [];
+  for (const v of order) if (I.has(v)) {
+    let s = 0; d.gmap[v].inter.forEach((ci, k) => { s += m.beta[ci] * cov(Gtr[v][k].arr, cTr); });
+    B1.push({ v, share: varC > 0 ? s / varC : 0 });
+  }
+  // B2：その変数の交互作用を外して再推定 → 検証データのQini低下
+  const B2 = [];
+  for (const v of order) if (I.has(v)) {
+    const I2 = new Set(I); I2.delete(v);
+    if (!I2.size) { B2.push({ v, qini: 0, drop: uc.qini }); continue; }
+    const d2 = buildDesign(Gtr, order, ntr, T, I2); const m2 = ols(d2.cols, Y, false);
+    const dv2 = buildDesign(Gva, order, nva, Tv, I2); const c2 = cateFor(m2, dv2, Gva, order, I2, nva);
+    const u2 = upliftCurve(c2, Yv, Tv, ev, null);
+    B2.push({ v, qini: u2.qini, drop: uc.qini - u2.qini });
+  }
+  // B3：上位10%と下位10%のプロファイル（検証データ）
+  const top = uc.ord.slice(0, Math.floor(nva / 10)), bot = uc.ord.slice(nva - Math.floor(nva / 10));
+  const B3 = [];
+  for (const v of s1.prep.vars) {
+    const raw = s1.ap.values[v.name];
+    const vals = sliceArr(raw, s1.sp.va);
+    if (v.type === 'cat') {
+      v.levels.forEach((lv, j) => {
+        const a = top.map(i => vals[i] === j ? 1 : 0), b = bot.map(i => vals[i] === j ? 1 : 0);
+        B3.push({ v: v.name, name: v.name + '=' + lv, top: mean(a), bot: mean(b), smd: smd(a, b) });
+      });
+    } else {
+      const src = v.type === 'cont' ? sliceArr(s1.ap.values[v.name], s1.sp.va) : vals;
+      const a = top.map(i => src[i]), b = bot.map(i => src[i]);
+      B3.push({ v: v.name, name: v.name + (v.type === 'cont' && v.outlier === 'log' ? '(対数)' : ''), top: mean(a), bot: mean(b), smd: smd(a, b), cont: v.type === 'cont' });
+    }
+  }
+  return { inter: [...I], model: m, design: d, coef, cTr, cVa, uc, dec, corrTruth, B1, B2, B3, truthVa };
+}
+
+/* ---------------- 段階3：母集団へのスコアリングと送付先リスト ---------------- */
+function scorePopulation(s1, s2, pop) {
+  const ap = applyPrep(pop, s1.prep, false);
+  const n = pop.n, I = new Set(s2.inter);
+  const d = buildDesign(ap.groups, s1.order, n, new Float64Array(n).fill(1), I);
+  const cate = cateFor(s2.model, d, ap.groups, s1.order, I, n);
+  // 送付した場合の反応確率（レスポンスモデル的な指標）
+  const base = predictMain(s2.model, d, ap.groups, s1.order, n);
+  const resp = Float64Array.from(base, (b, i) => b + cate[i]);
+  const scored = []; for (let i = 0; i < n; i++) if (ap.keep[i]) scored.push(i);
+  const ord = scored.slice().sort((a, b) => cate[b] - cate[a]);
+  const ordResp = scored.slice().sort((a, b) => resp[b] - resp[a]);
+  const truthCol = pop.header.find(h => /真の効果/.test(h));
+  const truth = truthCol ? Float64Array.from(pop.cols[truthCol].map(v => toNum(v) ?? NaN)) : null;
+  return { ap, cate, resp, ord, ordResp, nScored: scored.length, nUnscored: n - scored.length, truth, notes: ap.notes };
+}
+function makeList(sc, mode, N, V, c) {
+  let k;
+  if (mode === 1) k = Math.max(0, Math.min(sc.ord.length, Math.floor(N)));
+  else { k = 0; while (k < sc.ord.length && sc.cate[sc.ord[k]] * V > c) k++; }
+  const sel = sc.ord.slice(0, k);
+  const sum = (ord, arr) => { let s = 0; for (let j = 0; j < k; j++) s += arr[ord[j]]; return s; };
+  const inc = sum(sc.ord, sc.cate);
+  const res = { k, sel, inc, value: inc * V, cost: k * c, profit: inc * V - k * c, threshold: c / V };
+  res.respInc = sum(sc.ordResp, sc.cate);
+  if (sc.truth) { res.trueInc = sum(sc.ord, sc.truth); res.trueRespInc = sum(sc.ordResp, sc.truth); }
+  return res;
+}
+function profitCurve(sc, V, c) {
+  const n = sc.ord.length; const pts = []; let s = 0, best = { k: 0, p: 0 }, st = 0;
+  const M = 200; let next = 0;
+  for (let k = 0; k <= n; k++) {
+    if (k > 0) { s += sc.cate[sc.ord[k - 1]]; if (sc.truth) st += sc.truth[sc.ord[k - 1]]; }
+    const p = s * V - k * c; if (p > best.p) best = { k, p };
+    if (k >= next || k === n) { pts.push({ k, p, t: sc.truth ? st * V - k * c : null }); next = Math.round((pts.length) * n / M); }
+  }
+  return { pts, best };
+}
+
+const API = {
+  genData, readTable, parseXlsx, parseCsvText, writeXlsx, toCsv, tableToColumns, guessSchema,
+  fitPrep, applyPrep, stage1, stage2, scorePopulation, makeList, profitCurve, ols, wald, hajek, chi2sf,
+  quantileSorted, sortedFinite, mean, sd, fmtNum, parseEdges, binLabels, toNum, AGE_LV, makeRng
+};
+if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Uplift = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function(){
+'use strict';
+const U = window.Uplift;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pt = (x, d=2) => isFinite(x) ? (x*100).toFixed(d) + 'pt' : '—';
+const pct = (x, d=1) => isFinite(x) ? (x*100).toFixed(d) + '%' : '—';
+const int = x => isFinite(x) ? Math.round(x).toLocaleString('ja-JP') : '—';
+const yen = x => isFinite(x) ? (x<0?'−':'') + Math.abs(Math.round(x)).toLocaleString('ja-JP') + '円' : '—';
+const pfmt = p => p < 0.001 ? '<0.001' : p.toFixed(3);
+const C = { s1:'#257de0', s2:'#f47230', s3:'#00a07f', gray:'#9aa0a6', grid:'#ecebe7', axis:'#8a8a8a', text:'#5c5c5c' };
+
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const S = { train:null, pop:null, trainName:'', popName:'', schema:null, settings:null, inter:new Set(), s1:null, s2:null, sc:null,
+  a1mode:'ipw', a1var:null, exScope:'list', exFmt:'xlsx', pending:null, pivotVar:null, mode:1, N:10000, V:3000, c:150, interTouched:false };
+
+/* ---------------- ナビ ---------------- */
+const STEPS = [['s0','はじめに'],['s1','1 読込'],['s2','2 前処理'],['s3','3 交絡'],['s4','4 事前重要度'],['s5','5 モデル'],['s6','6 検証'],['s7','7 事後重要度'],['s8','8 リスト']];
+$('#nav').innerHTML = STEPS.map(([id,t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join('');
+const navObs = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.id === e.target.id)); }); }, { rootMargin: '-30% 0px -60% 0px' });
+STEPS.forEach(([id]) => navObs.observe(document.getElementById(id)));
+
+/* ---------------- ツールチップ ---------------- */
+const tip = $('#tip');
+function showTip(html, x, y){ tip.innerHTML = html; tip.style.display = 'block'; const r = tip.getBoundingClientRect(); let L = x + 14, T = y + 14; if (L + r.width > innerWidth - 8) L = x - r.width - 14; if (T + r.height > innerHeight - 8) T = y - r.height - 14; tip.style.left = Math.max(4,L) + 'px'; tip.style.top = Math.max(4,T) + 'px'; }
+function hideTip(){ tip.style.display = 'none'; }
+document.addEventListener('mousemove', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) showTip(t.getAttribute('data-tip'), e.clientX, e.clientY); else if (!e.target.closest('.lc-ov')) hideTip(); });
+document.addEventListener('touchstart', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) { const p = e.touches[0]; showTip(t.getAttribute('data-tip'), p.clientX, p.clientY); } else if (!e.target.closest('.lc-ov')) hideTip(); }, { passive: true });
+
+/* ---------------- チャート ---------------- */
+const charts = new Map(); let chartSeq = 0;
+function mountChart(el, fn){ const id = 'c' + (++chartSeq); el.dataset.chart = id; charts.set(id, { el, fn }); fn(el); }
+let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { for (const [id, c] of charts) { if (!document.body.contains(c.el)) charts.delete(id); else c.fn(c.el); } }, 150); });
+function niceTicks(lo, hi, n=5){
+  if (lo === hi) { hi = lo + 1; }
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), r = step0 / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  const t = []; for (let v = Math.floor(lo / step) * step; v <= hi + step * 1e-9; v += step) t.push(Math.round(v / step) * step);
+  return t;
+}
+function legendHtml(items){ return '<div class="legend">' + items.map(it => `<span><i class="${it.line?'line':''} ${it.dash?'dash':''}" style="background:${it.color}"></i>${esc(it.name)}</span>`).join('') + '</div>'; }
+function barPath(x, y0, y1, w, r){
+  const up = y1 < y0; const h = Math.abs(y1 - y0); r = Math.min(r, h, w/2);
+  if (h < 0.5) return '';
+  if (up) return `M${x},${y0}V${y1+r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1+r}V${y0}Z`;
+  return `M${x},${y0}V${y1-r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1-r}V${y0}Z`;
+}
+/* 縦棒（系列グループ）＋誤差棒 */
+function barChart(el, o){
+  const W = Math.max(300, el.clientWidth || 600), H = o.h || 240;
+  const rot = o.rotate !== undefined ? o.rotate : ((o.cats.length > 6 && W < 700) || o.cats.some(c => String(c).length > 8));
+  const ml = 54, mr = 10, mt = 10, mb = rot ? 64 : 30;
+  let lo = 0, hi = 0;
+  o.series.forEach(s => s.values.forEach((v, i) => { if (!isFinite(v)) return; const a = s.lo && isFinite(s.lo[i]) ? s.lo[i] : v, b = s.hi && isFinite(s.hi[i]) ? s.hi[i] : v; lo = Math.min(lo, v, a); hi = Math.max(hi, v, b); }));
+  if (o.overlay) o.overlay.values.forEach(v => { if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+  if (o.yMin !== undefined) lo = Math.min(lo, o.yMin); if (o.yMax !== undefined) hi = Math.max(hi, o.yMax);
+  const ticks = niceTicks(lo, hi); const y0v = ticks[0], y1v = ticks[ticks.length-1];
+  const ys = v => mt + (H - mt - mb) * (1 - (v - y0v) / (y1v - y0v));
+  const band = (W - ml - mr) / o.cats.length, gw = band * 0.74, ns = o.series.length, bw = Math.max(2, (gw - (ns-1)*2) / ns);
+  let g = '';
+  ticks.forEach(t => { g += `<line x1="${ml}" x2="${W-mr}" y1="${ys(t)}" y2="${ys(t)}" stroke="${t===0?'#bdbab2':C.grid}" stroke-width="1"/><text x="${ml-6}" y="${ys(t)+4}" text-anchor="end" font-size="11" fill="${C.text}">${o.yFmt(t)}</text>`; });
+  o.cats.forEach((cat, i) => {
+    const x0 = ml + i * band + (band - gw) / 2;
+    o.series.forEach((s, k) => {
+      const v = s.values[i]; if (!isFinite(v)) return;
+      const x = x0 + k * (bw + 2), yb = ys(Math.max(y0v, Math.min(0, y1v))), yv = ys(v);
+      let tipH = `<b>${esc(cat)}</b><br>${esc(s.name)}：${o.yFmt(v, true)}`;
+      if (s.lo && isFinite(s.lo[i])) tipH += `<br>95%区間：${o.yFmt(s.lo[i], true)} 〜 ${o.yFmt(s.hi[i], true)}`;
+      if (s.extra) tipH += '<br>' + s.extra[i];
+      g += `<path d="${barPath(x, yb, yv, bw, 4)}" fill="${s.color}" data-tip="${esc(tipH)}"/>`;
+      if (s.lo && isFinite(s.lo[i]) && isFinite(s.hi[i])) { const xc = x + bw/2; g += `<line x1="${xc}" x2="${xc}" y1="${ys(s.lo[i])}" y2="${ys(s.hi[i])}" stroke="#3a3a3a" stroke-width="1.3"/><line x1="${xc-4}" x2="${xc+4}" y1="${ys(s.lo[i])}" y2="${ys(s.lo[i])}" stroke="#3a3a3a" stroke-width="1.3"/><line x1="${xc-4}" x2="${xc+4}" y1="${ys(s.hi[i])}" y2="${ys(s.hi[i])}" stroke="#3a3a3a" stroke-width="1.3"/>`; }
+      g += `<rect x="${x0-2}" y="${mt}" width="${gw+4}" height="${H-mt-mb}" fill="transparent" data-tip="${esc(tipH)}" style="display:${ns===1?'block':'none'}"/>`;
+    });
+    if (o.overlay) { const ov = o.overlay; const v = ov.values[i]; if (isFinite(v)) g += `<circle cx="${x0+gw/2}" cy="${ys(v)}" r="5" fill="#fff" stroke="${ov.color}" stroke-width="2.4" data-tip="${esc(`<b>${esc(cat)}</b><br>${esc(ov.name)}：${o.yFmt(v,true)}`)}"/>`; }
+    const lx = ml + i * band + band / 2, ly = H - mb + 14;
+    g += rot ? `<text transform="translate(${lx},${ly}) rotate(-35)" text-anchor="end" font-size="11" fill="${C.text}">${esc(cat)}</text>` : `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="11" fill="${C.text}">${esc(cat)}</text>`;
+  });
+  const leg = (ns > 1 || o.overlay) ? legendHtml(o.series.map(s => ({ name: s.name, color: s.color })).concat(o.overlay ? [{ name: o.overlay.name, color: o.overlay.color, line: true }] : [])) : '';
+  el.innerHTML = (o.title ? `<div class="small" style="font-weight:600">${esc(o.title)}</div>` : '') + leg + `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>` + (o.caption ? `<div class="tiny">${o.caption}</div>` : '');
+}
+/* 折れ線（十字線つき） */
+function lineChart(el, o){
+  const W = Math.max(300, el.clientWidth || 600), H = o.h || 260, ml = 58, mr = 14, mt = 12, mb = 36;
+  const xs0 = o.x[0], xs1 = o.x[o.x.length-1];
+  let lo = Infinity, hi = -Infinity; o.series.forEach(s => s.values.forEach(v => { if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+  if (o.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const ticks = niceTicks(lo, hi); const y0v = ticks[0], y1v = ticks[ticks.length-1];
+  const xs = v => ml + (W - ml - mr) * (v - xs0) / (xs1 - xs0 || 1), ys = v => mt + (H - mt - mb) * (1 - (v - y0v) / (y1v - y0v || 1));
+  let g = '';
+  ticks.forEach(t => { g += `<line x1="${ml}" x2="${W-mr}" y1="${ys(t)}" y2="${ys(t)}" stroke="${t===0?'#bdbab2':C.grid}"/><text x="${ml-6}" y="${ys(t)+4}" text-anchor="end" font-size="11" fill="${C.text}">${o.yFmt(t)}</text>`; });
+  niceTicks(xs0, xs1, W < 500 ? 4 : 6).filter(t => t >= xs0 - 1e-9 && t <= xs1 + 1e-9).forEach(t => { g += `<text x="${xs(t)}" y="${H-mb+16}" text-anchor="middle" font-size="11" fill="${C.text}">${o.xFmt(t)}</text>`; });
+  if (o.xTitle) g += `<text x="${(ml+W-mr)/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="${C.text}">${esc(o.xTitle)}</text>`;
+  o.series.forEach(s => {
+    let d = ''; s.values.forEach((v, i) => { if (!isFinite(v)) return; d += (d ? 'L' : 'M') + xs(o.x[i]).toFixed(1) + ',' + ys(v).toFixed(1); });
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width||2}" ${s.dash?'stroke-dasharray="5 4"':''} stroke-linejoin="round"/>`;
+  });
+  (o.markers || []).forEach(m => { const X = xs(m.x); g += `<line x1="${X}" x2="${X}" y1="${mt}" y2="${H-mb}" stroke="${m.color}" stroke-dasharray="3 3"/><text x="${X+4}" y="${mt+12}" font-size="11" fill="${m.color}" font-weight="600">${esc(m.label)}</text>`; });
+  g += `<line class="lc-x" x1="0" x2="0" y1="${mt}" y2="${H-mb}" stroke="#555" stroke-width="1" style="display:none"/>`;
+  o.series.forEach((s, k) => g += `<circle class="lc-d" data-k="${k}" r="4.5" fill="${s.color}" stroke="#fff" stroke-width="2" style="display:none"/>`);
+  g += `<rect class="lc-ov" x="${ml}" y="${mt}" width="${W-ml-mr}" height="${H-mt-mb}" fill="transparent"/>`;
+  el.innerHTML = legendHtml(o.series.map(s => ({ name: s.name, color: s.color, line: true, dash: s.dash }))) + `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>` + (o.caption ? `<div class="tiny">${o.caption}</div>` : '');
+  const svg = el.querySelector('svg'), ov = svg.querySelector('.lc-ov'), xl = svg.querySelector('.lc-x'), dots = svg.querySelectorAll('.lc-d');
+  const move = (cx, cy) => {
+    const r = svg.getBoundingClientRect(); const px = (cx - r.left) * W / r.width;
+    const xv = xs0 + (px - ml) / (W - ml - mr) * (xs1 - xs0);
+    let bi = 0, bd = Infinity; o.x.forEach((x, i) => { const d = Math.abs(x - xv); if (d < bd) { bd = d; bi = i; } });
+    const X = xs(o.x[bi]); xl.setAttribute('x1', X); xl.setAttribute('x2', X); xl.style.display = 'block';
+    let h = `<b>${o.xFmt(o.x[bi], true)}</b>`;
+    o.series.forEach((s, k) => { const v = s.values[bi]; if (isFinite(v)) { dots[k].setAttribute('cx', X); dots[k].setAttribute('cy', ys(v)); dots[k].style.display = 'block'; h += `<br><span style="color:${s.color}">●</span> ${esc(s.name)}：${o.yFmt(v, true)}`; } else dots[k].style.display = 'none'; });
+    showTip(h, cx, cy);
+  };
+  const leave = () => { xl.style.display = 'none'; dots.forEach(d => d.style.display = 'none'); hideTip(); };
+  ov.addEventListener('mousemove', e => move(e.clientX, e.clientY));
+  ov.addEventListener('touchmove', e => { const p = e.touches[0]; move(p.clientX, p.clientY); }, { passive: true });
+  ov.addEventListener('touchstart', e => { const p = e.touches[0]; move(p.clientX, p.clientY); }, { passive: true });
+  ov.addEventListener('mouseleave', leave);
+}
+function hbar(v, max, cls){ const w = max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0; return `<div class="bar ${cls||''}"><span style="width:${w}%"></span></div>`; }
+
+/* ---------------- 読込 ---------------- */
+let busyN = 0; const busy = (on, label) => { busyN += on ? 1 : -1; if (on) $('#busy').textContent = label || '計算中…'; $('#busy').style.display = busyN > 0 ? 'block' : 'none'; };
+const tick = () => new Promise(r => setTimeout(r, 30));
+async function loadFile(file, which){
+  busy(true); await tick();
+  try {
+    const buf = await file.arrayBuffer();
+    const rows = await U.readTable(buf, file.name);
+    if (rows.length < 2) throw new Error('データ行がありません');
+    setData(U.tableToColumns(rows), which, file.name);
+  } catch (e) { console.error(e); $(which === 'train' ? '#fTrainSt' : '#fPopSt').innerHTML = `<span class="tag orange">読み込みに失敗</span> ${esc(e.message)}`; }
+  busy(false);
+}
+$('#fTrain').addEventListener('change', e => e.target.files[0] && loadFile(e.target.files[0], 'train'));
+$('#fPop').addEventListener('change', e => e.target.files[0] && loadFile(e.target.files[0], 'pop'));
+$('#btnSample').addEventListener('click', async () => {
+  busy(true); await tick();
+  const n = +$('#sampleN').value;
+  setData(U.tableToColumns(U.genData(n, 11, true)), 'train', `サンプル学習データ（${int(n)}件）`);
+  setData(U.tableToColumns(U.genData(50000, 22, false)), 'pop', 'サンプル母集団データ（50,000件）');
+  busy(false);
+  document.getElementById('s1').scrollIntoView({ behavior: 'smooth' });
+});
+$('#btnSampleDl').addEventListener('click', async () => {
+  const st = $('#sampleSt'); const n = +$('#sampleN').value;
+  busy(true, 'ファイルを作成中…'); await tick();
+  let r1, r2;
+  try {
+    r1 = await saveFile(new Blob([await U.writeXlsx([{ name: '学習データ', rows: U.genData(n, 11, true) }])], { type: MIME.xlsx }), `サンプル_学習データ_${n}件.xlsx`);
+    if (r1.ok) r2 = await saveFile(new Blob([await U.writeXlsx([{ name: '母集団データ', rows: U.genData(50000, 22, false) }])], { type: MIME.xlsx }), 'サンプル_母集団データ_50000件.xlsx');
+  } finally { busy(false); }
+  st.innerHTML = esc(r1.msg) + (r2 ? '<br>' + esc(r2.msg) : '');
+  st.style.display = 'block'; st.className = 'note small ' + ((r1.ok && (!r2 || r2.ok)) ? 'ok' : 'warn');
+});
+
+/* ---------------- ファイル保存（環境ごとに方法を切り替え） ----------------
+   1) Claude上の表示：プラットフォームの downloads 機能（確認画面 → 保存／iPhoneは共有シート）
+   2) スマホのブラウザで直接開いた場合：共有メニュー（「ファイルに保存」など）
+   3) パソコンのブラウザ：通常のダウンロード
+   失敗はすべてページ内に表示する（alert は埋め込み表示で無視されるため使わない） */
+const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv' };
+const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+let dlPromise = null;
+function getDl(){
+  if (!dlPromise) {
+    const c = window.claude;
+    dlPromise = (IN_FRAME && c && typeof c.use === 'function')
+      ? Promise.race([Promise.resolve().then(() => c.use('downloads')).catch(() => null), new Promise(r => setTimeout(() => r(null), 15000))])
+      : Promise.resolve(null);
+  }
+  return dlPromise;
+}
+setTimeout(getDl, 800);
+const DL_MSG = {
+  declined: '保存がキャンセルされました。',
+  rate_limited: '確認画面が開いたままか、短時間に続けて保存しています。少し待ってからもう一度押してください。',
+  host_unavailable: 'このアプリ（Claudeアプリの一部のAndroid版など）ではファイルを保存できません。ブラウザかパソコンで開くか、「クリップボードにコピー」を使ってください。',
+  too_large: 'ファイルが大きすぎて保存できません。CSVにするか、送付先リストだけを出力してください。',
+  rejected_extension: 'この形式のファイルは保存できません。'
+};
+async function saveFile(blob, name){
+  const ns = await getDl();
+  if (ns) {
+    try {
+      const r = await ns.save({ filename: name, data: blob });
+      return { ok: true, msg: r && r.status === 'delivered' ? `「${name}」を指定の送り先に渡しました。` : `「${name}」を保存しました。${IS_MOBILE ? '（スマホでは共有メニューから保存先を選びます）' : ''}` };
+    } catch (e) {
+      const code = (e && e.code) || 'unavailable';
+      return { ok: false, code, msg: DL_MSG[code] || `この表示ではファイルを保存できませんでした（${code}）。「クリップボードにコピー」を使うか、HTMLファイルをパソコンのブラウザで開いてください。` };
+    }
+  }
+  if (IN_FRAME) return { ok: false, code: 'frame', msg: 'この表示（アプリ内のファイルプレビューなど）では、ブラウザの制限でファイルを保存できません。「クリップボードにコピー」を使うか、HTMLファイルをパソコンのブラウザで開いてください。' };
+  if (IS_MOBILE && navigator.canShare && typeof File === 'function') {
+    try {
+      const f = new File([blob], name, { type: blob.type || '' });
+      if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: name }); return { ok: true, msg: `共有メニューを開きました。「ファイルに保存」などを選ぶと「${name}」が保存されます。` }; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { ok: false, code: 'declined', msg: '保存がキャンセルされました。' };
+      if (e && e.name === 'NotAllowedError') return { ok: false, code: 'tap', needTap: true, msg: 'ファイルの準備ができました。ブラウザの制限により、もう一度「保存する」を押してください。' };
+    }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return { ok: true, msg: `「${name}」のダウンロードを開始しました。見当たらない場合はブラウザのダウンロード一覧を確認してください。` };
+}
+function localStamp(){ const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
+
+function setData(data, which, name){
+  if (which === 'train') {
+    S.train = data; S.trainName = name; S.schema = U.guessSchema(data); S.settings = defaultSettings(); S.interTouched = false; S.a1var = null; S.pivotVar = null;
+    $('#fTrainSt').innerHTML = `<span class="tag green">読込済</span> ${esc(name)}：${int(data.n)}行 × ${data.header.length}列`;
+  } else {
+    S.pop = data; S.popName = name;
+    $('#fPopSt').innerHTML = `<span class="tag green">読込済</span> ${esc(name)}：${int(data.n)}行 × ${data.header.length}列`;
+  }
+  renderSchema();
+  if (which === 'train') { renderPrep(); runAll(); } else if (S.s2) { runList(); }
+}
+function defaultSettings(){
+  const st = { vars: {}, seed: 42, trainFrac: 0.7 };
+  const cats = S.train.header.filter(h => S.schema[h].role === 'feature' && S.schema[h].type === 'cat');
+  for (const h of S.train.header) {
+    const sc = S.schema[h]; if (sc.role !== 'feature' || sc.type !== 'cont') continue;
+    const s = U.sortedFinite(S.train.cols[h].map(U.toNum));
+    const p99 = U.quantileSorted(s, 0.99), med = U.quantileSorted(s, 0.5), mx = s[s.length-1];
+    const heavy = mx > p99 + 3 * (p99 - med);
+    const isRec = /経過日数|recency|最終利用/.test(h);
+    st.vars[h] = { outlier: isRec ? 'none' : heavy ? 'winsor' : 'none', winsorP: 0.01, capValue: '', missing: 'median', groupVar: cats[0] || null,
+      repr: isRec ? 'bins' : 'linear', edges: isRec ? '90,180,365,730' : '' };
+  }
+  return st;
+}
+
+/* ---------------- 1. スキーマ表示 ---------------- */
+const ROLE_LB = { feature: '特徴量', treat: 'DM送付（0/1）', outcome: '反応（0/1）', id: '顧客ID', truth: '【教材用】真の効果', ignore: '使わない' };
+const TYPE_LB = { cont: '連続値', bin: '0/1', cat: 'カテゴリ' };
+function renderSchema(){
+  const box = $('#schemaBox');
+  if (!S.train) { box.innerHTML = ''; return; }
+  const d = S.train; let popWarn = '';
+  if (S.pop) {
+    const need = d.header.filter(h => S.schema[h].role === 'feature');
+    const miss = need.filter(h => !S.pop.header.includes(h));
+    if (miss.length) popWarn = `<div class="note warn">母集団データに次の列がありません：${miss.map(esc).join('、')}。列名を学習データと揃えてください（欠けている列はすべて欠損として扱われます）。</div>`;
+  }
+  const tCol = d.header.find(h => S.schema[h].role === 'treat'), yCol = d.header.find(h => S.schema[h].role === 'outcome');
+  let basic = '';
+  if (tCol && yCol) {
+    const T = d.cols[tCol].map(U.toNum), Y = d.cols[yCol].map(U.toNum);
+    let nT = 0, yT = 0, yC = 0; for (let i = 0; i < d.n; i++) { if (T[i]) { nT++; yT += Y[i] || 0; } else yC += Y[i] || 0; }
+    basic = `<div class="kpis"><div class="kpi"><div class="k">学習データ件数</div><div class="v">${int(d.n)}</div></div>
+      <div class="kpi"><div class="k">送付率</div><div class="v">${pct(nT/d.n)}</div><div class="s">送付 ${int(nT)} ／ 非送付 ${int(d.n-nT)}</div></div>
+      <div class="kpi"><div class="k">反応率（送付群）</div><div class="v">${pct(yT/nT)}</div></div>
+      <div class="kpi"><div class="k">反応率（非送付群）</div><div class="v">${pct(yC/(d.n-nT))}</div></div>
+      ${S.pop ? `<div class="kpi"><div class="k">母集団件数</div><div class="v">${int(S.pop.n)}</div></div>` : ''}</div>`;
+    if (nT === 0 || nT === d.n) basic += `<div class="note warn">送付しなかった顧客（または送付した顧客）がいないため、効果を推定できません。</div>`;
+  } else basic = `<div class="note warn">「DM送付（0/1）」と「反応（0/1）」の列を下の表で指定してください。</div>`;
+  box.innerHTML = basic + popWarn + `<h3>列の役割と型</h3><p class="small muted">自動判定の結果です。違っていれば変更してください。0/1 の列は「0/1」、文字の列は「カテゴリ」、それ以外の数値は「連続値」として扱います。</p>
+  <div class="tbl-wrap"><table><tr><th>列名</th><th>役割</th><th>型</th><th class="num">欠損</th><th>値の例</th></tr>` +
+  d.header.map(h => { const sc = S.schema[h]; const ex = d.cols[h].filter(v => v !== null).slice(0, 4).map(v => esc(v)).join(', ');
+    return `<tr><td><b>${esc(h)}</b></td><td><select data-role="${esc(h)}">${Object.entries(ROLE_LB).map(([k,v]) => `<option value="${k}" ${sc.role===k?'selected':''}>${v}</option>`).join('')}</select></td>
+    <td><select data-type="${esc(h)}" ${sc.role!=='feature'?'disabled':''}>${Object.entries(TYPE_LB).map(([k,v]) => `<option value="${k}" ${sc.type===k?'selected':''}>${v}</option>`).join('')}</select></td>
+    <td class="num">${sc.nMiss ? `<span class="tag orange">${int(sc.nMiss)}（${pct(sc.nMiss/d.n)}）</span>` : '0'}</td><td class="small muted">${ex}</td></tr>`; }).join('') + '</table></div>';
+  box.querySelectorAll('select[data-role]').forEach(s => s.addEventListener('change', () => { S.schema[s.dataset.role].role = s.value; S.settings = defaultSettings(); renderSchema(); renderPrep(); runAll(); }));
+  box.querySelectorAll('select[data-type]').forEach(s => s.addEventListener('change', () => { S.schema[s.dataset.type].type = s.value; S.settings = defaultSettings(); renderSchema(); renderPrep(); runAll(); }));
+}
+
+/* ---------------- 2. 前処理 ---------------- */
+const OUT_INFO = {
+  none: ['処理しない', '値が正しく、極端な値にも意味がある場合。ビン化して使う変数は外れ値の影響を受けにくいので、これで十分です。線形項で使う変数では、ごく少数の極端な値が傾きを大きく左右するため非推奨です。'],
+  winsor: ['ウィンザー化（上下 p% で頭打ち）', '極端な値が実在する（入力ミスではない）が、影響は抑えたい場合。並び順はほぼ保たれ、件数も減りません。閾値がデータから決まるので、迷ったときの標準的な選択です。'],
+  cap: ['上限キャップ（固定値で頭打ち）', '業務上の上限や意味のある区切りが決まっている場合（例：年収3,000万円以上は区別しない）。閾値の根拠を説明しやすく、データが変わっても基準がぶれません。'],
+  log: ['対数変換 log(1+x)', '右に長く裾を引く分布で、差が「何倍か」で効くと考えられる場合（年収・残高など）。極端な値を圧縮しつつ情報は捨てません。係数は「値が1%増えたときの変化」に近い意味になります。'],
+  iqrdrop: ['外れ値の行を除外（Q3＋3×IQR 超）', '明らかな入力ミスやテスト用レコードが混じっている場合。学習データからだけ除外し、母集団の顧客は除外できないのでフェンス値で頭打ちにします。除外しすぎると学習データが偏ります。']
+};
+const MISS_INFO = {
+  median: ['中央値で補完＋欠損フラグ（推奨）', '線形モデルでの標準的な方法です。欠損フラグ列が「欠損していること自体」の情報を拾うので、欠損が他の属性で決まっている場合（MAR）でも偏りを抑えられます。平均値ではなく中央値を使うのは、外れ値に引っ張られないためです。'],
+  groupmedian: ['グループ別の中央値で補完＋欠損フラグ', '補完すべき値が属性（例：年代）で大きく異なる場合。補完値がより現実的になり、分布の形を保ちやすくなります。グループに使う変数を選べます。'],
+  drop: ['欠損行を除外（完全ケース分析）', '欠損がごく少数で、欠損の発生が完全にランダム（MCAR）な場合だけ使います。欠損が属性で決まっている場合は学習データが偏るうえ、母集団の欠損先には効果を推定できず、送付候補から外れてしまいます。']
+};
+const REPR_INFO = {
+  linear: ['線形項', '値が1増えると効果も一定量変わる、という仮定です。パラメータが少なくて済みますが、山型・U字型の関係や、閾値で段差のある関係は表現できません。'],
+  bins: ['ビン化（区間ダミー）', '区間ごとに別々の水準を推定します。山型の関係を表現でき、過去の送付ルールの境界（例：180日・365日）に区切りを揃えると交絡を正しく調整できます。区間を細かくするほど推定は不安定になります。']
+};
+function choiceHtml(name, info, cur, extra){ return '<div class="choice">' + Object.entries(info).map(([k, [t, d]]) => `<label class="${cur===k?'sel':''}"><input type="radio" name="${esc(name)}" value="${k}" ${cur===k?'checked':''}><span class="t">${t}</span><span class="d">${d}${extra && extra[k] ? '<div style="margin-top:6px">' + extra[k] + '</div>' : ''}</span></label>`).join('') + '</div>'; }
+function rawStats(h){ const s = U.sortedFinite(S.train.cols[h].map(U.toNum)); const q = p => U.quantileSorted(s, p); return { s, min: s[0], p01: q(0.01), q1: q(0.25), med: q(0.5), q3: q(0.75), p99: q(0.99), max: s[s.length-1], n: s.length }; }
+function renderPrep(){
+  const box = $('#prepBox');
+  if (!S.train) { box.innerHTML = '<div class="empty">データを読み込むと表示されます</div>'; return; }
+  const feats = S.train.header.filter(h => S.schema[h].role === 'feature');
+  const conts = feats.filter(h => S.schema[h].type === 'cont');
+  const cats = feats.filter(h => S.schema[h].type === 'cat');
+  const missVars = feats.filter(h => S.schema[h].nMiss > 0);
+  let html = `<h3>2-1 外れ値の処理</h3><p class="small muted">連続値の変数ごとに選びます。外れ値の処理を先に行い、欠損の補完値はその処理後の値から計算します。</p>`;
+  for (const h of conts) {
+    const st = S.settings.vars[h], r = rawStats(h);
+    html += `<div class="varblock"><div class="hd"><b>${esc(h)}</b><span class="tiny">観測 ${int(r.n)}件</span></div>
+      <div class="stats"><span>最小 <b>${U.fmtNum(r.min)}</b></span><span>1%点 <b>${U.fmtNum(r.p01)}</b></span><span>中央値 <b>${U.fmtNum(r.med)}</b></span><span>99%点 <b>${U.fmtNum(r.p99)}</b></span><span>最大 <b>${U.fmtNum(r.max)}</b></span>
+      ${r.max > r.p99 + 3*(r.p99-r.med) ? '<span class="tag orange">極端な値あり（最大値が99%点から大きく離れている）</span>' : ''}</div>
+      <div class="chart" data-hist="${esc(h)}"></div>
+      ${choiceHtml('out_' + h, OUT_INFO, st.outlier, {
+        winsor: `p = <select data-k="winsorP" data-v="${esc(h)}">${[0.005,0.01,0.025,0.05].map(p => `<option value="${p}" ${st.winsorP==p?'selected':''}>${p*100}%</option>`).join('')}</select>`,
+        cap: `上限値 <input type="number" data-k="capValue" data-v="${esc(h)}" value="${esc(st.capValue)}" placeholder="${U.fmtNum(r.p99)}"> <span class="tiny">空欄なら99%点</span>`
+      })}
+      <div class="small" data-outres="${esc(h)}"></div></div>`;
+  }
+  html += `<h3>2-2 欠損値の処理</h3>`;
+  if (!missVars.length) html += `<p class="muted">欠損のある特徴量はありません。</p>`;
+  for (const h of missVars) {
+    const st = S.settings.vars[h] || {}; const sc = S.schema[h];
+    html += `<div class="varblock"><div class="hd"><b>${esc(h)}</b><span class="tag orange">欠損 ${int(sc.nMiss)}件（${pct(sc.nMiss/S.train.n)}）</span></div>
+      <div data-misspat="${esc(h)}"></div>` +
+      (sc.type === 'cont' ? choiceHtml('miss_' + h, MISS_INFO, st.missing, { groupmedian: `グループ：<select data-k="groupVar" data-v="${esc(h)}">${cats.map(c => `<option ${st.groupVar===c?'selected':''}>${esc(c)}</option>`).join('')}</select>` })
+        : `<p class="small muted">${sc.type === 'bin' ? '0/1 の変数は最頻値で補完し、欠損フラグを追加します。' : 'カテゴリ変数の欠損は「(欠損)」という独立したカテゴリとして扱います。'}</p>`) + `</div>`;
+  }
+  html += `<details class="explain"><summary>欠損の3つのタイプ（MCAR／MAR／MNAR）</summary>
+    <p class="small"><b>MCAR</b>（完全にランダム）：欠損が何にも依存しない。除外しても偏らないが、件数は減る。<br>
+    <b>MAR</b>（観測値で説明できる）：欠損が他の観測変数で決まる。サンプルの年収は「給与振込なし かつ 金融商品なし」で欠損するのでこれに当たる。補完＋欠損フラグで対応できる。<br>
+    <b>MNAR</b>（欠損値そのものに依存）：例：高収入の人ほど申告しない。データだけでは完全には対処できないので、業務知識で補う。</p></details>`;
+  html += `<h3>2-3 連続変数の表現（線形項かビン化か）</h3>`;
+  for (const h of conts) {
+    const st = S.settings.vars[h];
+    html += `<div class="varblock"><div class="hd"><b>${esc(h)}</b></div>${choiceHtml('repr_' + h, REPR_INFO, st.repr, { bins: `区切り：<input type="text" data-k="edges" data-v="${esc(h)}" value="${esc(st.edges)}" placeholder="空欄なら5分位" style="width:200px">` })}
+      <div class="chart" data-reprpiv="${esc(h)}"></div></div>`;
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('change', () => {
+    const [kind, ...rest] = r.name.split('_'); const h = rest.join('_'); const st = S.settings.vars[h];
+    if (kind === 'out') st.outlier = r.value; else if (kind === 'miss') st.missing = r.value; else if (kind === 'repr') st.repr = r.value;
+    r.closest('.choice').querySelectorAll('label').forEach(l => l.classList.toggle('sel', l.querySelector('input').checked));
+    runAll();
+  }));
+  box.querySelectorAll('[data-k]').forEach(inp => inp.addEventListener('change', () => { const st = S.settings.vars[inp.dataset.v]; st[inp.dataset.k] = inp.dataset.k === 'winsorP' ? +inp.value : inp.value; runAll(); }));
+  for (const h of conts) {
+    const el = box.querySelector(`[data-hist="${CSS.escape(h)}"]`);
+    mountChart(el, el => { const r = rawStats(h); const hiV = U.quantileSorted(r.s, 0.995), nb = 30; const w = (hiV - r.min) / nb || 1; const cnt = new Array(nb).fill(0); let over = 0;
+      for (const v of r.s) { if (v > hiV) { over++; continue; } cnt[Math.min(nb-1, Math.floor((v - r.min) / w))]++; }
+      barChart(el, { cats: cnt.map((_, i) => U.fmtNum(r.min + i*w) + '〜'), series: [{ name: '件数', color: C.s1, values: cnt }], yFmt: v => int(v), h: 150, rotate: false,
+        caption: `分布（99.5%点 ${U.fmtNum(hiV)} までを表示。それより大きい値が ${int(over)}件、最大値は ${U.fmtNum(r.max)}）` });
+      el.querySelectorAll('svg text[text-anchor="middle"]').forEach((t, i) => { if (i % 5) t.remove(); });
+    });
+  }
+}
+function renderPrepResults(){
+  const s1 = S.s1; if (!s1) return;
+  for (const v of s1.prep.vars) {
+    const el = document.querySelector(`[data-outres="${CSS.escape(v.name)}"]`);
+    if (el && v.type === 'cont') {
+      const nt = s1.ap.notes[v.name] || {};
+      let t = '';
+      if (v.outlier === 'winsor') t = `→ ${U.fmtNum(v.lo)} 未満と ${U.fmtNum(v.hi)} 超を頭打ち（学習データで ${int(nt.nClip)}件）`;
+      else if (v.outlier === 'cap') t = `→ ${U.fmtNum(v.hi)} 超を頭打ち（${int(nt.nClip)}件）`;
+      else if (v.outlier === 'log') t = `→ log(1+x) に変換（中央値 ${U.fmtNum(v.stats.med)} → ${U.fmtNum(Math.log1p(v.stats.med))}）`;
+      else if (v.outlier === 'iqrdrop') t = `→ フェンス [${U.fmtNum(v.lo)}, ${U.fmtNum(v.hi)}] の外側 ${int(nt.nDrop)}行を学習データから除外（母集団ではフェンス値で頭打ち）`;
+      else t = '→ 処理なし';
+      if (v.repr === 'bins') t += '<br><span class="tiny">この変数はビン化して使うため、外れ値処理はビンの割り当てに影響しません（ビンは元の値で決まります）。</span>';
+      el.innerHTML = `<span class="tag blue">適用結果</span> ${t}`;
+    }
+    const mp = document.querySelector(`[data-misspat="${CSS.escape(v.name)}"]`);
+    if (mp && s1.missPattern[v.name]) {
+      const p = s1.missPattern[v.name];
+      let det = '';
+      if (v.type === 'cont') {
+        const nt = s1.ap.notes[v.name] || {};
+        det = v.missing === 'drop' ? `→ 欠損行 ${int(nt.nMissDrop)}件を学習データから除外。母集団の欠損先は送付候補から外れます。`
+          : v.missing === 'groupmedian' && v.groupImpute ? `→ ${esc(v.groupVar)}別の中央値で補完：` + Object.entries(v.groupImpute).map(([k, x]) => `${esc(k)} ${U.fmtNum(v.outlier==='log'?Math.expm1(x):x)}`).join('／') + '、欠損フラグ列を追加'
+          : `→ 中央値 ${U.fmtNum(v.outlier==='log'?Math.expm1(v.impute):v.impute)} で補完し、欠損フラグ列「${esc(v.name)}_欠損」を追加`;
+      }
+      mp.innerHTML = `<p class="small">欠損率を0/1変数ごとに比べると、欠損がどの属性で起きているかが分かります。</p><div class="tbl-wrap"><table><tr><th>変数</th><th class="num">＝0 のときの欠損率</th><th class="num">＝1 のときの欠損率</th></tr>` +
+        p.rows.map(r => `<tr class="${(r.r0.rate===0||r.r1.rate===0)?'hl':''}"><td>${esc(r.by)}</td><td class="num">${pct(r.r0.rate)}</td><td class="num">${pct(r.r1.rate)}</td></tr>`).join('') + `</table></div>
+        ${p.rows.some(r => r.r1.rate === 0) ? `<div class="note key small">黄色の行の変数が1の顧客では欠損が<b>0%</b>です。欠損は観測できる属性で決まっている（MAR）ので、除外すると学習データが偏ります。</div>` : ''}
+        <div class="small"><span class="tag blue">適用結果</span> ${det}</div>`;
+    }
+    const rp = document.querySelector(`[data-reprpiv="${CSS.escape(v.name)}"]`);
+    if (rp && v.type === 'cont') mountChart(rp, el => {
+      const bins = s1.A1[v.name].naive.bins;
+      barChart(el, { cats: bins.map(b => b.label), series: [{ name: '送付群の反応率', color: C.s1, values: bins.map(b => b.pT) }, { name: '非送付群の反応率', color: C.s2, values: bins.map(b => b.pC) }],
+        yFmt: (x, f) => f ? pct(x) : Math.round(x*100) + '%', h: 200, caption: `区間ごとの反応率（学習用データ）。2本の棒の差がその区間のおおまかな効果です。${v.repr==='bins'?'区切りは上で指定したもの。':'区切りは5分位。'}` });
+    });
+  }
+}
+
+/* ---------------- 実行 ---------------- */
+let runT = null, runSeq = 0;
+function runAll(){ clearTimeout(runT); runT = setTimeout(doRunAll, 250); }
+async function doRunAll(){
+  if (!S.train) return; const my = ++runSeq;
+  busy(true); await tick();
+  try {
+    S.s1 = U.stage1(S.train, S.schema, S.settings);
+    if (my !== runSeq) return;
+    if (!S.interTouched) S.inter = new Set(S.s1.suggest.length ? S.s1.suggest : S.s1.order.slice(0, 1));
+    else S.inter = new Set([...S.inter].filter(v => S.s1.order.includes(v)));
+    renderPrepResults(); renderConf(); renderPre();
+    await tick();
+    runModel();
+  } catch (e) { console.error(e); ['#confBox','#preBox','#modelBox','#valBox','#postBox'].forEach(s => $(s).innerHTML = `<div class="note warn">${esc(e.message)}</div>`); }
+  finally { busy(false); }
+}
+function runModel(){
+  if (!S.s1) return;
+  if (!S.inter.size) { ['#modelBox','#valBox','#postBox'].forEach(s => $(s).innerHTML = '<div class="note warn">交互作用に入れる変数を1つ以上選んでください（ステップ4の下部）。</div>'); return; }
+  S.s2 = U.stage2(S.s1, [...S.inter]);
+  renderModel(); renderVal(); renderPost(); runList();
+}
+function runList(){
+  if (!S.s2) return;
+  if (!S.pop) { $('#listBox').innerHTML = '<div class="empty">母集団データを読み込むと表示されます（ステップ1）</div>'; return; }
+  try { S.sc = U.scorePopulation(S.s1, S.s2, S.pop); renderList(); }
+  catch (e) { console.error(e); $('#listBox').innerHTML = `<div class="note warn">${esc(e.message)}</div>`; }
+}
+
+/* ---------------- 3. 交絡 ---------------- */
+function renderConf(){
+  const s1 = S.s1, box = $('#confBox');
+  const vars = s1.prep.vars.map(v => v.name);
+  if (!S.pivotVar || !vars.includes(S.pivotVar)) S.pivotVar = vars[0];
+  const ateMax = Math.max(...s1.ate.map(a => Math.abs(a.u) + 1.96 * (a.se || 0)));
+  let html = `<h3>3-1 過去の送付はどう決まっていたか</h3>
+    <div class="row small">変数：<select id="pivotSel">${vars.map(v => `<option ${v===S.pivotVar?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+    <div class="chart" id="pivotChart"></div>
+    <h3>3-2 送付確率（傾向スコア）の重なり</h3>
+    <p class="small">送付の有無を全特徴量で回帰（線形確率モデル）して、各顧客の送付確率 ê(<i>x</i>) を推定しました。送付群と非送付群で分布が重なっていない範囲（ê が0や1に近い顧客）では、比較相手がいないので効果を推定できません。</p>
+    <div class="chart" id="psChart"></div>
+    <p class="tiny">ê は [${s1.clipE}, ${1-s1.clipE}] に丸めて重みに使っています（丸めた顧客：${int(s1.nClipE)}件）。</p>
+    <h3>3-3 送付群と非送付群のバランス（標準化差）</h3>
+    <p class="small">標準化差 d = (送付群平均 − 非送付群平均) ／ プールした標準偏差。|d| &gt; 0.1 が偏りの目安です。傾向スコアで重み付けした後（IPW）に 0 に近づけば、観測できる変数については調整できています。</p>
+    <div class="tbl-wrap"><table><tr><th>設計列</th><th class="num">重み付け前</th><th></th><th class="num">IPW後</th></tr>` +
+    s1.balance.map(b => `<tr class="${Math.abs(b.before)>0.1?'hl':''}"><td>${esc(b.name)}</td><td class="num">${b.before.toFixed(3)}</td><td>${hbar(Math.abs(b.before), 0.5, 'orange')}</td><td class="num">${b.after.toFixed(3)}</td></tr>`).join('') + `</table></div>
+    <h3>3-4 平均効果の推定値を比べる</h3>
+    <div class="chart" id="ateChart"></div>
+    <div class="tbl-wrap"><table><tr><th>推定方法</th><th class="num">平均効果</th><th class="num">95%信頼区間</th></tr>` +
+    s1.ate.map(a => `<tr ${a.key==='truth'?'class="hl"':''}><td>${esc(a.label)}</td><td class="num"><b>${pt(a.u)}</b></td><td class="num">${a.se ? pt(a.u - 1.96*a.se) + ' 〜 ' + pt(a.u + 1.96*a.se) : '—'}</td></tr>`).join('') + `</table></div>
+    <details class="explain"><summary>なぜ線形項だけの調整では足りないのか（FWL定理）</summary>
+      <p class="small">真の関係を <i>Y</i> = <i>g</i>(<i>X</i>) + τ<i>T</i> + ε とし、回帰では <i>X</i> を線形項でしか入れないとします。<i>T</i> と <i>g</i>(<i>X</i>) のうち「<i>X</i> の線形で説明できない部分」をそれぞれ <i>T̃</i>, <i>r</i>(<i>X</i>) とすると、</p>
+      <div class="formula">plim τ̂ = τ + Cov(<i>T̃</i>, <i>r</i>(<i>X</i>)) ／ Var(<i>T̃</i>)</div>
+      <p class="small">送付ルールが「180日以下なら多めに送る」のような段差を持つと、<i>T̃</i> と <i>r</i> が相関してバイアスが残ります。ルールの境界に合わせたビンのダミーを入れると、回帰は「同じ区間の中で送付者と非送付者を比べる」層別比較になり、この項が消えます（区間の中で送付がランダムであれば）。</p>
+    </details>
+    <div class="note key small">観測できない理由（担当者の判断など）で送付先を選んでいた場合は、どの方法でも調整できません。送付ルールの記録を確認し、可能なら毎回ランダムな非送付群（ホールドアウト）を残すのが最善です。</div>`;
+  box.innerHTML = html;
+  $('#pivotSel').addEventListener('change', e => { S.pivotVar = e.target.value; drawPivot(); });
+  const drawPivot = () => mountChart($('#pivotChart'), el => { const bins = s1.pivots[S.pivotVar];
+    barChart(el, { cats: bins.map(b => b.label), series: [{ name: '送付率', color: C.s1, values: bins.map(b => b.sendRate), extra: bins.map(b => `件数 ${int(b.n)}`) }], yFmt: (x, f) => f ? pct(x) : Math.round(x*100) + '%', h: 210, yMax: 1,
+      caption: '学習用データ（70%）での区間別の送付率。区間によって送付率が違えば、その変数は交絡の候補です。' }); });
+  drawPivot();
+  mountChart($('#psChart'), el => { const tot = a => a.reduce((s, x) => s + x, 0); const nT = tot(s1.histT), nC = tot(s1.histC);
+    barChart(el, { cats: s1.histT.map((_, i) => (i/20).toFixed(2)), series: [{ name: '送付群', color: C.s1, values: s1.histT.map(x => x/nT) }, { name: '非送付群', color: C.s2, values: s1.histC.map(x => x/nC) }],
+      yFmt: (x, f) => f ? pct(x) : Math.round(x*100) + '%', h: 200, rotate: false, caption: '横軸：推定した送付確率 ê（0.05刻み）、縦軸：各群の中での構成比' });
+    el.querySelectorAll('svg text[text-anchor="middle"]').forEach((t, i) => { if (i % 4) t.remove(); }); });
+  mountChart($('#ateChart'), el => { const rows = s1.ate;
+    barChart(el, { cats: rows.map(a => ({ naive: '単純差', reglin: '回帰（線形）', reg: '回帰（ビン）', ipw: 'IPW', truth: '真の値' }[a.key])),
+      series: [{ name: '平均効果', color: C.s1, values: rows.map(a => a.u), lo: rows.map(a => a.se ? a.u - 1.96*a.se : NaN), hi: rows.map(a => a.se ? a.u + 1.96*a.se : NaN) }],
+      yFmt: (x, f) => f ? pt(x) : (x*100).toFixed(0) + 'pt', h: 220, rotate: false, caption: 'エラーバーは95%信頼区間（頑健標準誤差）。' + (s1.truth ? '「真の値」は教材用データにだけある正解です。' : '') }); });
+}
+
+/* ---------------- 4. 事前重要度 ---------------- */
+function renderPre(){
+  const s1 = S.s1, box = $('#preBox'); const vars = s1.order;
+  if (!S.a1var || !vars.includes(S.a1var)) S.a1var = vars[0];
+  const A1 = v => s1.A1[v][S.a1mode];
+  const mx1 = Math.max(...vars.map(v => A1(v).sd)), mx2 = Math.max(...vars.map(v => s1.A2[v].sd)), mx3 = Math.max(...vars.map(v => s1.A3[v].adjR)), mxm = Math.max(...vars.map(v => s1.A2[v].mainW / s1.A2[v].mainDf));
+  let html = `<div class="note key small">ここで測るのは「<b>DMの効果が</b>その変数でどれだけ変わるか」です。「反応のしやすさ」を左右する変数（右端の列）と一致するとは限りません。</div>
+  <div class="row small" style="margin:6px 0">A1の計算：<label><input type="radio" name="a1m" value="ipw" ${S.a1mode==='ipw'?'checked':''}> 傾向スコアで重み付け（交絡を調整）</label><label><input type="radio" name="a1m" value="naive" ${S.a1mode==='naive'?'checked':''}> 単純差（ピボット集計そのまま）</label></div>
+  <div class="tbl-wrap"><table><tr><th>変数</th><th class="num">A1 区間別効果のばらつき<br><span class="tiny">ノイズ補正後SD</span></th><th></th><th class="num">A2 交互作用<br><span class="tiny">Wald / 自由度</span></th><th class="num">p値</th><th class="num">A2 効果の変動<br><span class="tiny">SD</span></th><th></th><th class="num">A3 変換アウトカム<br><span class="tiny">調整済み |R|</span></th><th></th><th class="num">参考：反応への<br>主効果 Wald/自由度</th><th></th></tr>` +
+  vars.map(v => { const a2 = s1.A2[v]; return `<tr class="${a2.interP<0.05?'hl':''}"><td><b>${esc(v)}</b></td>
+    <td class="num">${pt(A1(v).sd)}</td><td>${hbar(A1(v).sd, mx1)}</td>
+    <td class="num">${(a2.interW/a2.interDf).toFixed(1)}</td><td class="num">${pfmt(a2.interP)}</td>
+    <td class="num">${pt(a2.sd)}</td><td>${hbar(a2.sd, mx2)}</td>
+    <td class="num">${s1.A3[v].adjR.toFixed(3)}</td><td>${hbar(s1.A3[v].adjR, mx3)}</td>
+    <td class="num">${(a2.mainW/a2.mainDf).toFixed(1)}</td><td>${hbar(a2.mainW/a2.mainDf, mxm, 'orange')}</td></tr>`; }).join('') + `</table></div>
+  <p class="tiny">黄色：A2 の交互作用が5%水準で有意。計算はすべて学習用データ（70%）で行い、検証用データ（30%）は使っていません。</p>
+  <h4>区間別の効果（A1の中身）</h4>
+  <div class="row small">変数：<select id="a1Sel">${vars.map(v => `<option ${v===S.a1var?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+  <div class="chart" id="a1Chart"></div>
+  <details class="explain"><summary>A1：区間別アップリフトのばらつき（ノイズ補正）</summary>
+    <p class="small">変数を区間 <i>b</i> に分け、区間ごとに効果 û<sub>b</sub> = p̂<sub>T,b</sub> − p̂<sub>C,b</sub> を出します（重み付け版は傾向スコアの逆数で重み付けした平均の差）。区間の構成比を <i>w<sub>b</sub></i> として、</p>
+    <div class="formula"><i>H</i> = Σ<sub>b</sub> <i>w<sub>b</sub></i>(û<sub>b</sub> − ū)² − Σ<sub>b</sub> <i>w<sub>b</sub></i> SE<sub>b</sub>² ,&nbsp;&nbsp; 表示値 = √max(<i>H</i>, 0)</div>
+    <p class="small">第2項がノイズ補正です。補正しないと、区間を細かくするほど、また件数の少ない変数ほど重要に見えてしまいます。</p></details>
+  <details class="explain"><summary>A2：交互作用を1変数ずつ検定（主効果は全変数で調整）</summary>
+    <div class="formula"><i>Y</i> = α + τ<i>T</i> + Σ<sub>j</sub> β<sub>j</sub><i>x<sub>j</sub></i> + <i>T</i>·γ<sub>k</sub>′<i>x<sub>k</sub></i> + ε</div>
+    <p class="small">変数 <i>k</i> の交互作用 γ<sub>k</sub> だけを入れたモデルを変数ごとに推定し、γ<sub>k</sub> = 0 の Wald 検定（頑健分散 HC1）を行います。カテゴリ変数やビン化した変数は複数列をまとめて検定します。「効果の変動 SD」は <i>T</i>·γ̂<sub>k</sub>′<i>x<sub>k</sub></i> の標準偏差で、その変数によって効果が何pt動くかの目安です。右端の「反応への主効果」は β の Wald 統計量で、反応のしやすさへの効き方です。</p></details>
+  <details class="explain"><summary>A3：変換アウトカム</summary>
+    <div class="formula"><i>Y</i>* = <i>Y</i> · (<i>T</i> − ê) ／ (ê(1 − ê)) &nbsp;⇒&nbsp; E[<i>Y</i>* | <i>X</i>] = τ(<i>X</i>)</div>
+    <p class="small">この列を1つ作れば、普通の相関や集計がそのまま効果の分析になります。分散が大きいので数値は小さく出ますが、変数の順位を見るのに使えます。表示は <i>Y</i>* をその変数の列に回帰した調整済み決定係数の平方根です。</p></details>
+  <h3>交互作用に入れる変数を選ぶ</h3>
+  <p class="small">効果の違いを生むと考える変数を選びます。全変数を入れると推定がばらつくので、A1〜A3 と業務知識で絞り込みます。主効果（交絡の調整）には、選ばなかった変数も含めて全変数が入ります。</p>
+  ${s1.suggest.length ? '' : `<div class="note warn small">A2で5%水準で有意な交互作用がありません。サンプルが小さく、効果の違いを検出できるだけの情報がない可能性があります（ケース2）。全体の平均効果だけで判断するか、業務知識で1〜2個に絞って選んでください。いまは仮に「${esc(s1.order[0])}」を選んでいます。</div>`}
+  <div class="chk" id="interChk">${vars.map(v => `<label class="${S.inter.has(v)?'sel':''}"><input type="checkbox" value="${esc(v)}" ${S.inter.has(v)?'checked':''}>${esc(v)}</label>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="btnSuggest">A2で有意（p&lt;0.05）な変数を選ぶ</button><button class="btn" id="btnAll">全部選ぶ</button></div>`;
+  box.innerHTML = html;
+  box.querySelectorAll('input[name=a1m]').forEach(r => r.addEventListener('change', () => { S.a1mode = r.value; renderPre(); }));
+  $('#a1Sel').addEventListener('change', e => { S.a1var = e.target.value; drawA1(); });
+  box.querySelectorAll('#interChk input').forEach(c => c.addEventListener('change', () => { if (c.checked) S.inter.add(c.value); else S.inter.delete(c.value); c.parentElement.classList.toggle('sel', c.checked); S.interTouched = true; runModelDebounced(); }));
+  $('#btnSuggest').addEventListener('click', () => { S.inter = new Set(s1.suggest); S.interTouched = true; renderPre(); runModelDebounced(); });
+  $('#btnAll').addEventListener('click', () => { S.inter = new Set(vars); S.interTouched = true; renderPre(); runModelDebounced(); });
+  const drawA1 = () => mountChart($('#a1Chart'), el => { const bins = s1.A1[S.a1var][S.a1mode].bins;
+    barChart(el, { cats: bins.map(b => b.label), series: [{ name: '区間別の効果', color: C.s1, values: bins.map(b => b.u), lo: bins.map(b => b.u - 1.96*b.se), hi: bins.map(b => b.u + 1.96*b.se), extra: bins.map(b => `件数 ${int(b.n)}`) }],
+      yFmt: (x, f) => f ? pt(x) : (x*100).toFixed(0) + 'pt', h: 230, caption: 'エラーバーは95%信頼区間。区間が細かい・件数が少ないほど区間は広くなります。' }); });
+  drawA1();
+}
+let rmT; function runModelDebounced(){ clearTimeout(rmT); rmT = setTimeout(() => { busy(true); setTimeout(() => { try { runModel(); } finally { busy(false); } }, 30); }, 200); }
+
+/* ---------------- 5. モデル ---------------- */
+function renderModel(){
+  const s1 = S.s1, s2 = S.s2, box = $('#modelBox');
+  const inter = s2.coef.filter(c => c.kind === 'tau' || c.kind === 'inter'), main = s2.coef.filter(c => c.kind === 'main' || c.kind === 'int');
+  const cs = Array.from(s2.cTr).sort((a, b) => a - b);
+  box.innerHTML = `<div class="formula"><i>Y</i> = α + τ<i>T</i> + Σ<sub>j</sub> β<sub>j</sub><i>x<sub>j</sub></i> + <i>T</i> · Σ<sub>k∈Z</sub> γ<sub>k</sub><i>z<sub>k</sub></i> + ε &nbsp;&nbsp;⇒&nbsp;&nbsp; 予測効果 τ̂(<i>x</i>) = τ̂ + Σ<sub>k∈Z</sub> γ̂<sub>k</sub><i>z<sub>k</sub></i></div>
+  <p class="small"><i>Y</i>：反応（0/1）、<i>T</i>：DM送付（0/1）、<i>x</i>：全特徴量の設計列（${s2.coef.filter(c=>c.kind==='main').length}列）、<i>Z</i>：交互作用に入れた変数 ＝ <b>${[...S.inter].map(esc).join('、')}</b>。線形確率モデルを最小二乗法で推定し、標準誤差は不均一分散に頑健なHC1です。学習用データ ${int(s1.ntr)}件。</p>
+  <div class="kpis"><div class="kpi"><div class="k">予測効果の平均</div><div class="v">${pt(U.mean(s2.cTr))}</div></div>
+    <div class="kpi"><div class="k">予測効果の 10%点 〜 90%点</div><div class="v" style="font-size:18px">${pt(U.quantileSorted(cs, 0.1))} 〜 ${pt(U.quantileSorted(cs, 0.9))}</div></div>
+    <div class="kpi"><div class="k">予測効果がマイナスの顧客</div><div class="v">${pct(cs.filter(x => x < 0).length / cs.length)}</div><div class="s">天邪鬼の候補（ノイズの可能性あり）</div></div></div>
+  <h3>効果に関する係数（τ と γ）</h3>
+  <div class="tbl-wrap"><table><tr><th>項</th><th class="num">係数</th><th class="num">頑健SE</th><th class="num">t値</th><th>読み方</th></tr>` +
+  inter.map(c => `<tr class="${Math.abs(c.t)>1.96?'hl':''}"><td>${esc(c.name)}</td><td class="num">${pt(c.b)}</td><td class="num">${pt(c.se)}</td><td class="num">${c.t.toFixed(2)}</td><td class="small muted">${c.kind==='tau' ? '基準の顧客（全交互作用列＝0）への効果' : '該当すると効果がこれだけ増減'}</td></tr>`).join('') + `</table></div>
+  <p class="tiny">ビン化・カテゴリ変数の係数は基準区間（最初の区間・最初のカテゴリ）との差です。連続値の係数は値が1単位増えたときの変化です。</p>
+  <details class="explain"><summary>反応のしやすさに関する係数（主効果 β）を見る</summary>
+  <div class="tbl-wrap"><table><tr><th>項</th><th class="num">係数</th><th class="num">頑健SE</th><th class="num">t値</th></tr>` +
+  main.map(c => `<tr><td>${esc(c.name)}</td><td class="num">${pt(c.b)}</td><td class="num">${pt(c.se)}</td><td class="num">${c.t.toFixed(2)}</td></tr>`).join('') + `</table></div>
+  <p class="tiny">（切片は確率なので pt 表示は「%」と読み替えてください）</p></details>
+  <h3>予測効果の分布（学習用データ）</h3><div class="chart" id="cateHist"></div>
+  <details class="explain"><summary>Excelで同じことをするには</summary>
+    <p class="small">① <code>DM送付×変数</code> の列を掛け算で作る ② <code>=LINEST(反応列, 説明変数の範囲, TRUE, TRUE)</code> で推定（出力は説明変数の<b>逆順</b>に並ぶので注意）③ 各顧客で τ̂ + Σγ̂<sub>k</sub><i>z<sub>k</sub></i> を計算。分析ツールの「回帰分析」は説明変数16列までなので、このモデルには LINEST を使います（LINESTの標準誤差は頑健版ではない点に注意）。</p></details>`;
+  mountChart($('#cateHist'), el => { const lo = cs[Math.floor(cs.length*0.005)], hi = cs[Math.floor(cs.length*0.995)], nb = 25, w = (hi - lo) / nb || 1; const cnt = new Array(nb).fill(0);
+    for (const v of cs) { if (v < lo || v > hi) continue; cnt[Math.min(nb-1, Math.floor((v - lo) / w))]++; }
+    barChart(el, { cats: cnt.map((_, i) => (((lo + i*w))*100).toFixed(1)), series: [{ name: '人数', color: C.s1, values: cnt }], yFmt: v => int(v), h: 170, rotate: false, caption: '横軸：予測効果（pt、区間の下端）。上下0.5%は表示外。' });
+    el.querySelectorAll('svg text[text-anchor="middle"]').forEach((t, i) => { if (i % 4) t.remove(); }); });
+}
+
+/* ---------------- 6. 検証 ---------------- */
+function renderVal(){
+  const s1 = S.s1, s2 = S.s2, box = $('#valBox'); const dec = s2.dec; const hasT = !!s2.truthVa;
+  const mono = dec.slice(0, 3).reduce((s, d) => s + d.act, 0) / 3 - dec.slice(7).reduce((s, d) => s + d.act, 0) / 3;
+  box.innerHTML = `<div class="kpis"><div class="kpi"><div class="k">Qini係数（検証用データ）</div><div class="v">${pt(s2.uc.qini, 3)}</div><div class="s">ランダムに送る場合からの上積み。大きいほど良い</div></div>
+    <div class="kpi"><div class="k">上位30% − 下位30% の実績効果</div><div class="v">${pt(mono)}</div><div class="s">プラスなら順位付けが機能</div></div>
+    ${hasT ? `<div class="kpi"><div class="k">【教材用】予測と真の効果の相関</div><div class="v">${s2.corrTruth.toFixed(3)}</div><div class="s">真の Qini ${pt(s2.uc.trueQini, 3)}</div></div>` : ''}
+    <div class="kpi"><div class="k">検証用データ</div><div class="v">${int(s1.nva)}</div><div class="s">学習に使っていない30%</div></div></div>
+  <h3>6-1 予測効果の十分位ごとの実績効果</h3>
+  <p class="small">検証用データを予測効果の高い順に10等分し、各グループで実際の効果（送付群と非送付群の反応率の差、傾向スコアで重み付け）を計算します。予測（青）と実績（オレンジ）が右下がりで揃っていれば合格です。</p>
+  <div class="chart" id="decChart"></div>
+  <div class="tbl-wrap"><table><tr><th>十分位</th><th class="num">件数</th><th class="num">送付/非送付</th><th class="num">予測効果</th><th class="num">実績効果（IPW）</th><th class="num">95%区間</th><th class="num">単純差</th>${hasT ? '<th class="num">【教材用】真の効果</th>' : ''}</tr>` +
+    dec.map(d => `<tr><td>${d.d}</td><td class="num">${int(d.n)}</td><td class="num">${int(d.nT)}/${int(d.nC)}</td><td class="num">${pt(d.pred)}</td><td class="num"><b>${pt(d.act)}</b></td><td class="num">${pt(d.act-1.96*d.se)} 〜 ${pt(d.act+1.96*d.se)}</td><td class="num">${pt(d.naive)}</td>${hasT ? `<td class="num">${pt(d.truth)}</td>` : ''}</tr>`).join('') + `</table></div>
+  <p class="tiny">「単純差」は重み付けしない差です。過去の送付が非ランダムなので、比べると交絡の影響が見えます。十分位あたりの件数が少ないと95%区間が広くなり、順位が逆転して見えることがあります（ノイズ）。</p>
+  <h3>6-2 アップリフト曲線（Qini曲線）</h3>
+  <p class="small">予測効果の高い順に送付対象を広げたとき、何人分の上積み（増分反応）が得られるかを、検証用データの人数あたりで示します。破線はランダムに送った場合です。</p>
+  <div class="chart" id="qiniChart"></div>
+  <details class="explain"><summary>Qini係数の定義</summary>
+    <p class="small">予測効果の上位 <i>k</i> 人について、傾向スコアで重み付けした反応率の差を p̂<sub>T</sub>(<i>k</i>) − p̂<sub>C</sub>(<i>k</i>) とし、</p>
+    <div class="formula"><i>G</i>(<i>k</i>) = (p̂<sub>T</sub>(<i>k</i>) − p̂<sub>C</sub>(<i>k</i>)) · <i>k</i>, &nbsp;&nbsp; Qini = (1／<i>N</i>²) Σ<sub>k</sub> [ <i>G</i>(<i>k</i>) − (<i>k</i>／<i>N</i>) <i>G</i>(<i>N</i>) ]</div>
+    <p class="small">曲線とランダム線の間の面積を1人あたりに直したものです。検証用データの件数が少ないとノイズが大きく、モデルの比較では数回分の差しか読み取れないことがあります。</p></details>`;
+  mountChart($('#decChart'), el => barChart(el, { cats: dec.map(d => '第' + d.d), series: [{ name: '予測効果', color: C.s1, values: dec.map(d => d.pred) }, { name: '実績効果（IPW）', color: C.s2, values: dec.map(d => d.act), lo: dec.map(d => d.act - 1.96*d.se), hi: dec.map(d => d.act + 1.96*d.se) }],
+    overlay: hasT ? { name: '【教材用】真の効果', color: C.s3, values: dec.map(d => d.truth) } : null, yFmt: (x, f) => f ? pt(x) : (x*100).toFixed(0) + 'pt', h: 250, rotate: false }));
+  mountChart($('#qiniChart'), el => { const p = s2.uc.pts; const ser = [{ name: 'モデル（実績・IPW）', color: C.s1, values: p.map(q => q.g) }, { name: 'ランダムに送付', color: C.gray, values: p.map(q => q.r), dash: true }];
+    if (hasT) ser.push({ name: '【教材用】モデル順の真の上積み', color: C.s3, values: p.map(q => q.t) });
+    lineChart(el, { x: p.map(q => q.f), series: ser, xFmt: (x, f) => f ? '上位 ' + Math.round(x*100) + '% に送付' : Math.round(x*100) + '%', yFmt: (x, f) => f ? pt(x) : (x*100).toFixed(1), xTitle: '送付する割合（予測効果の高い順）', h: 260, zero: true,
+      caption: '縦軸：増分反応数 ÷ 検証用データの人数（pt）' }); });
+}
+
+/* ---------------- 7. 事後重要度 ---------------- */
+function renderPost(){
+  const s2 = S.s2, box = $('#postBox');
+  const B1 = s2.B1.slice().sort((a, b) => b.share - a.share), B2 = s2.B2.slice().sort((a, b) => b.drop - a.drop);
+  const mx1 = Math.max(...B1.map(b => Math.abs(b.share))), mx2 = Math.max(...B2.map(b => Math.abs(b.drop)));
+  const B3 = s2.B3.slice().sort((a, b) => Math.abs(b.smd) - Math.abs(a.smd));
+  box.innerHTML = `<div class="grid2"><div><h4>B1 効果の分散への寄与率</h4>
+    <div class="tbl-wrap"><table><tr><th>変数</th><th class="num">寄与率</th><th></th></tr>${B1.map(b => `<tr><td>${esc(b.v)}</td><td class="num">${pct(b.share)}</td><td>${hbar(Math.abs(b.share), mx1)}</td></tr>`).join('')}</table></div>
+    <div class="formula" style="font-size:14px">Var(τ̂) = Σ<sub>k</sub> γ̂<sub>k</sub> Cov(<i>z<sub>k</sub></i>, τ̂)</div>
+    <p class="small">予測効果のばらつきを各変数に分ける厳密な分解です。合計は100%で、変数どうしが相関していても公平に分けられます（負の寄与もありえます）。<b>モデルの中身の説明</b>に使います。</p></div>
+    <div><h4>B2 外したときの Qini 低下（検証用データ）</h4>
+    <div class="tbl-wrap"><table><tr><th>外した変数</th><th class="num">Qini低下</th><th></th></tr>${B2.map(b => `<tr><td>${esc(b.v)}</td><td class="num">${pt(b.drop, 3)}</td><td>${hbar(Math.max(0, b.drop), mx2, 'green')}</td></tr>`).join('')}</table></div>
+    <p class="small">その変数の交互作用だけを外して推定し直し、検証用データの Qini がどれだけ下がるかを見ます。<b>送付先の順位付けにどれだけ役立っているか</b>を直接測る指標です。マイナスは「外したほうが良かった」ことを示しますが、検証用データのノイズの可能性もあります。</p></div></div>
+  <h4>B3 予測効果の上位10% と 下位10% のプロファイル（検証用データ）</h4>
+  <p class="small">「説得可能な人はどんな人か」を伝えるための表です。モデルの仮定をなぞっているだけなので、必ず6-1の実績効果と並べて示してください。</p>
+  <div class="tbl-wrap"><table><tr><th>変数</th><th class="num">上位10%の平均</th><th class="num">下位10%の平均</th><th class="num">標準化差</th><th></th></tr>` +
+  B3.map(b => `<tr><td>${esc(b.name)}</td><td class="num">${b.cont ? U.fmtNum(b.top) : pct(b.top)}</td><td class="num">${b.cont ? U.fmtNum(b.bot) : pct(b.bot)}</td><td class="num">${b.smd.toFixed(2)}</td><td>${hbar(Math.abs(b.smd), 2, b.smd < 0 ? 'orange' : '')}</td></tr>`).join('') + `</table></div>
+  <p class="tiny">0/1 とカテゴリは該当者の割合、連続値は前処理後の値の平均。棒の青は上位で多い、オレンジは下位で多いことを表します。</p>
+  <div class="note key small">事前の重要度（ステップ4の右端の列）と見比べてください。反応しやすさには強く効くのに、効果への寄与は小さい変数（サンプルデータでは年収など）は、レスポンスモデルとアップリフトモデルの違いを示す典型例です。</div>`;
+}
+
+/* ---------------- 8. リスト ---------------- */
+function renderList(){
+  const sc = S.sc, box = $('#listBox');
+  const unNote = sc.nUnscored ? `<div class="note warn small">欠損行を除外する設定のため、母集団のうち ${int(sc.nUnscored)}件は効果を推定できず、送付候補から外れています。</div>` : '';
+  const unseen = Object.entries(sc.notes).filter(([k, v]) => v.unseen > 0);
+  const unseenNote = unseen.length ? `<div class="note warn small">学習データにないカテゴリ値が母集団にあります（${unseen.map(([k, v]) => `${esc(k)}：${int(v.unseen)}件`).join('、')}）。基準カテゴリとして扱いました。</div>` : '';
+  box.innerHTML = `<div class="kpis"><div class="kpi"><div class="k">母集団</div><div class="v">${int(S.pop.n)}</div><div class="s">${esc(S.popName)}</div></div>
+    <div class="kpi"><div class="k">効果を予測できた顧客</div><div class="v">${int(sc.nScored)}</div></div>
+    <div class="kpi"><div class="k">予測効果の平均</div><div class="v">${pt(sc.ord.reduce((s, i) => s + sc.cate[i], 0) / sc.ord.length)}</div></div></div>
+  ${unNote}${unseenNote}
+  <h3>モードと条件</h3>
+  <div class="choice">
+    <label class="${S.mode===1?'sel':''}"><input type="radio" name="mode" value="1" ${S.mode===1?'checked':''}><span class="t">モード1：送付数を指定する</span><span class="d">予算や印刷枠で送付数が決まっている場合。予測効果の高い順に、指定した件数を選びます。<div style="margin-top:6px">総送付数 <input type="number" id="inN" value="${S.N}" min="0" step="500"> 件</div></span></label>
+    <label class="${S.mode===2?'sel':''}"><input type="radio" name="mode" value="2" ${S.mode===2?'checked':''}><span class="t">モード2：費用対効果で決める</span><span class="d">送付数を決めず、「予測効果 × 1件あたりの価値 ＞ DM単価」となる顧客すべてに送ります。<div class="formula" style="font-size:14px;margin:6px 0 0">送付 ⇔ τ̂(<i>x</i>) × <i>V</i> ＞ <i>c</i> &nbsp;⇔&nbsp; τ̂(<i>x</i>) ＞ <i>c</i>／<i>V</i></div></span></label>
+  </div>
+  <div class="row small" style="margin:6px 0 4px">利用再開1件あたりの価値 <i>V</i> <input type="number" id="inV" value="${S.V}" min="1" step="100"> 円 &nbsp; DM単価 <i>c</i>（印刷・郵送） <input type="number" id="inC" value="${S.c}" min="0" step="10"> 円</div>
+  <p class="tiny">V はモード1でも期待利益の計算に使います。V には、利用再開した顧客が一定期間にもたらす収益（加盟店手数料など）を入れます。</p>
+  <div id="listRes"></div>`;
+  box.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { S.mode = +r.value; box.querySelectorAll('input[name=mode]').forEach(x => x.closest('label').classList.toggle('sel', x.checked)); renderListRes(); }));
+  ['inN', 'inV', 'inC'].forEach(id => $('#' + id).addEventListener('input', () => { S.N = +$('#inN').value || 0; S.V = +$('#inV').value || 1; S.c = +$('#inC').value || 0; renderListRes(); }));
+  renderListRes();
+}
+function renderListRes(){
+  const sc = S.sc, el = $('#listRes'); const L = U.makeList(sc, S.mode, S.N, S.V, S.c);
+  const pc = U.profitCurve(sc, S.V, S.c); const hasT = !!sc.truth;
+  const other = U.makeList(sc, S.mode === 1 ? 2 : 1, S.N, S.V, S.c);
+  el.innerHTML = `<h3>結果</h3><div class="kpis">
+    <div class="kpi"><div class="k">送付件数</div><div class="v">${int(L.k)}</div><div class="s">${S.mode===2 ? '条件：予測効果 ＞ ' + pt(L.threshold) : '指定どおり'}</div></div>
+    <div class="kpi"><div class="k">期待される増分の利用再開</div><div class="v">${int(L.inc)}件</div><div class="s">送らなかった場合との差（予測値の合計）</div></div>
+    <div class="kpi"><div class="k">増分収益 − DMコスト</div><div class="v">${yen(L.profit)}</div><div class="s">${yen(L.value)} − ${yen(L.cost)}</div></div>
+    ${hasT ? `<div class="kpi"><div class="k">【教材用】真の増分</div><div class="v">${int(L.trueInc)}件</div><div class="s">真の利益 ${yen(L.trueInc*S.V - L.cost)}</div></div>` : ''}</div>
+  ${S.mode===1 && L.k > pc.best.k && pc.best.k > 0 ? `<div class="note warn small">指定の ${int(L.k)}件は、費用対効果で見た最適件数（${int(pc.best.k)}件）を超えています。超過分は1件あたりの期待増分収益がDM単価を下回ります。</div>` : ''}
+  ${S.mode===1 && L.k < pc.best.k ? `<div class="note small">費用対効果だけで決めると ${int(pc.best.k)}件まで送る価値があります（期待利益 ${yen(pc.best.p)}）。</div>` : ''}
+  <h4>送付件数と期待利益</h4><div class="chart" id="profitChart"></div>
+  <h4>「反応しやすい順」に選んだ場合との比較（同じ ${int(L.k)}件）</h4>
+  <div class="tbl-wrap"><table><tr><th>選び方</th><th class="num">期待増分（モデル）</th>${hasT ? '<th class="num">【教材用】真の増分</th>' : ''}</tr>
+    <tr class="hl"><td>効果（アップリフト）の高い順</td><td class="num"><b>${int(L.inc)}件</b></td>${hasT ? `<td class="num"><b>${int(L.trueInc)}件</b></td>` : ''}</tr>
+    <tr><td>送付時の反応確率の高い順（レスポンスモデル的な選び方）</td><td class="num">${int(L.respInc)}件</td>${hasT ? `<td class="num">${int(L.trueRespInc)}件</td>` : ''}</tr></table></div>
+  <p class="tiny">反応確率の高い人には「送らなくても戻る人（鉄板）」が多く含まれるため、同じ件数でも増分は小さくなります。</p>
+  <div class="note warn small"><b>注意：</b>予測効果には推定誤差があります。効果の高い順に選ぶと、誤差で上振れした顧客ほど選ばれやすいため、<b>選んだ集団の期待増分・期待利益は過大評価になりがちです</b>（勝者の呪い）。閾値のすぐ上の顧客は、実際には赤字の可能性も十分あります。重要な判断では、閾値を少し厳しめにする、今回の送付でもランダムな非送付群を残して効果を測り直す、などで誤差に備えてください。</div>
+  <h3>出力</h3>
+  <div class="grid2">
+    <div><div class="small" style="font-weight:600;margin-bottom:2px">出力する内容</div>
+      <div class="choice">
+        <label class="${S.exScope==='list'?'sel':''}"><input type="radio" name="exScope" value="list" ${S.exScope==='list'?'checked':''}><span class="t">送付先リスト（${int(L.k)}件）</span><span class="d">上の条件で選ばれた顧客だけを、予測効果の高い順に出力します。</span></label>
+        <label class="${S.exScope==='all'?'sel':''}"><input type="radio" name="exScope" value="all" ${S.exScope==='all'?'checked':''}><span class="t">母集団全件のスコア（${int(sc.ord.length)}件）</span><span class="d">全員の予測効果と、送付対象かどうか（1/0）の列を付けて出力します。条件を後から変えて検討したいとき向けです。</span></label>
+      </div></div>
+    <div><div class="small" style="font-weight:600;margin-bottom:2px">ファイル形式</div>
+      <div class="choice">
+        <label class="${S.exFmt==='xlsx'?'sel':''}"><input type="radio" name="exFmt" value="xlsx" ${S.exFmt==='xlsx'?'checked':''}><span class="t">Excel（.xlsx）</span><span class="d">リストのシートと、前処理・モデル・条件を記録した「分析条件」シートの2枚。後から検証できる形で残すならこちら。</span></label>
+        <label class="${S.exFmt==='csv'?'sel':''}"><input type="radio" name="exFmt" value="csv" ${S.exFmt==='csv'?'checked':''}><span class="t">CSV（.csv、UTF-8）</span><span class="d">リストのみの1表。発送業者や他システムへの取り込み向け。「分析条件」は含まれません。</span></label>
+      </div></div>
+  </div>
+  <div class="row" style="margin-top:6px"><button class="btn primary" id="btnExport">エクスポート</button><button class="btn" id="btnCopy">クリップボードにコピー</button></div>
+  <div id="exSt" class="note small" style="display:none"></div>
+  <p class="tiny">「クリップボードにコピー」はタブ区切りの表をコピーします。Excelの空のシートに貼り付けられます。ファイルを保存できない環境向けです。${IS_MOBILE ? 'スマホでは、Claudeアプリでこのページを開いたときは確認画面のあと共有メニューから保存します。うまくいかない場合はパソコンでの利用が確実です。' : ''}</p>`;
+  mountChart($('#profitChart'), el => { const p = pc.pts; const ser = [{ name: '期待利益（モデル）', color: C.s1, values: p.map(q => q.p) }]; if (hasT) ser.push({ name: '【教材用】真の利益', color: C.s3, values: p.map(q => q.t) });
+    lineChart(el, { x: p.map(q => q.k), series: ser, xFmt: (x, f) => f ? int(x) + '件送付' : (x >= 10000 ? (x/10000).toFixed(x%10000?1:0) + '万' : int(x)), yFmt: (x, f) => f ? yen(x) : (Math.abs(x) >= 1e6 ? (x/1e6).toFixed(1) + 'M' : (x/1e3).toFixed(0) + 'k'),
+      markers: [{ x: pc.best.k, label: '最適 ' + int(pc.best.k) + '件', color: C.s2 }].concat(S.mode === 1 ? [{ x: Math.min(L.k, sc.ord.length), label: '指定 ' + int(L.k) + '件', color: '#555' }] : []),
+      xTitle: '送付件数（予測効果の高い順）', h: 250, zero: true }); });
+  const box8 = $('#listRes');
+  box8.querySelectorAll('input[name=exScope]').forEach(r => r.addEventListener('change', () => { S.exScope = r.value; box8.querySelectorAll('input[name=exScope]').forEach(x => x.closest('label').classList.toggle('sel', x.checked)); }));
+  box8.querySelectorAll('input[name=exFmt]').forEach(r => r.addEventListener('change', () => { S.exFmt = r.value; box8.querySelectorAll('input[name=exFmt]').forEach(x => x.closest('label').classList.toggle('sel', x.checked)); }));
+  $('#btnExport').addEventListener('click', () => doExport(L));
+  $('#btnCopy').addEventListener('click', () => doCopy(L));
+}
+function exportRows(L){
+  const sc = S.sc;
+  if (S.exScope === 'all') {
+    const rows = listRows(sc.ord, true); rows[0].push('送付対象'); const sel = new Set(L.sel);
+    for (let r = 1; r < rows.length; r++) rows[r].push(sel.has(sc.ord[r - 1]) ? 1 : 0);
+    return { rows, base: '母集団スコア', sheet: '母集団スコア' };
+  }
+  return { rows: listRows(L.sel, true), base: 'DM送付先リスト', sheet: '送付先リスト' };
+}
+function showExSt(res){
+  const el = $('#exSt'); el.style.display = 'block'; el.className = 'note small ' + (res.ok ? 'ok' : 'warn');
+  el.innerHTML = esc(res.msg) + (res.needTap || res.code === 'rate_limited' ? ' <button class="btn primary" id="btnRetry" style="margin-left:6px">保存する</button>' : '');
+  const b = $('#btnRetry'); if (b) b.addEventListener('click', async () => { if (!S.pending) return; const r = await saveFile(S.pending.blob, S.pending.name); if (r.ok) S.pending = null; showExSt(r); });
+}
+async function doExport(L){
+  const btn = $('#btnExport'); btn.disabled = true;
+  const el = $('#exSt'); el.style.display = 'block'; el.className = 'note small'; el.textContent = 'ファイルを作成しています…';
+  busy(true, 'ファイルを作成中…'); await tick();
+  let res;
+  try {
+    const { rows, base, sheet } = exportRows(L);
+    if (rows.length <= 1) { res = { ok: false, msg: '出力する顧客が0件です。条件を見直してください。' }; }
+    else {
+      const name = `${base}_${localStamp()}.${S.exFmt}`;
+      const blob = S.exFmt === 'csv' ? new Blob([U.toCsv(rows)], { type: MIME.csv })
+        : new Blob([await U.writeXlsx([{ name: sheet, rows }, { name: '分析条件', rows: settingsRows(L) }])], { type: MIME.xlsx });
+      S.pending = { blob, name };
+      res = await saveFile(blob, name);
+      if (res.ok) S.pending = null;
+    }
+  } catch (e) { console.error(e); res = { ok: false, msg: 'ファイルの作成中にエラーが発生しました：' + e.message }; }
+  finally { busy(false); btn.disabled = false; }
+  showExSt(res);
+}
+async function doCopy(L){
+  const { rows } = exportRows(L);
+  const txt = rows.map(r => r.map(v => v === null || v === undefined ? '' : String(v).replace(/[\t\n\r]/g, ' ')).join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(txt); showExSt({ ok: true, msg: `${int(rows.length - 1)}行（見出しつき）をコピーしました。Excelの空のシートのA1セルに貼り付けてください。` }); }
+  catch (e) { showExSt({ ok: false, msg: 'この環境ではクリップボードにコピーできませんでした（' + (e && e.message || e) + '）。' }); }
+}
+function idCol(){ return S.pop.header.find(h => S.schema[h] && S.schema[h].role === 'id') || S.pop.header.find(h => /ID/i.test(h)); }
+function settingsRows(L){
+  const s1 = S.s1, s2 = S.s2, rows = [['項目', '内容']];
+  const now = new Date(); rows.push(['作成日時', now.toLocaleString('ja-JP')]);
+  rows.push(['学習データ', S.trainName + '（' + S.train.n + '件、うち学習用 ' + s1.ntr + '件・検証用 ' + s1.nva + '件）']);
+  rows.push(['母集団データ', S.popName + '（' + S.pop.n + '件、スコア可能 ' + S.sc.nScored + '件）']);
+  rows.push(['DM送付列 / 反応列', s1.tCol + ' / ' + s1.yCol]);
+  for (const v of s1.prep.vars) {
+    let d = TYPE_LB[v.type];
+    if (v.type === 'cont') {
+      d += '｜外れ値：' + OUT_INFO[v.outlier][0] + (v.outlier === 'winsor' ? `（${U.fmtNum(v.lo)}〜${U.fmtNum(v.hi)}）` : v.outlier === 'cap' ? `（上限 ${U.fmtNum(v.hi)}）` : v.outlier === 'iqrdrop' ? `（${U.fmtNum(v.lo)}〜${U.fmtNum(v.hi)}）` : '');
+      if (v.nMiss) d += '｜欠損：' + MISS_INFO[v.missing][0];
+      d += '｜表現：' + REPR_INFO[v.repr][0] + (v.repr === 'bins' ? '（' + v.edges.map(U.fmtNum).join(', ') + '）' : '');
+    } else if (v.type === 'cat') d += '｜基準カテゴリ：' + v.base;
+    rows.push(['変数：' + v.name, d]);
+  }
+  rows.push(['交互作用に入れた変数', [...S.inter].join('、')]);
+  rows.push(['モデル', '線形確率モデル（OLS、HC1頑健標準誤差）。予測効果 = τ + Σγz']);
+  rows.push(['検証用データのQini係数(pt)', +(s2.uc.qini * 100).toFixed(4)]);
+  rows.push(['モード', S.mode === 1 ? 'モード1：送付数を指定' : 'モード2：費用対効果（τ̂×V＞c）']);
+  rows.push(['1件あたり価値 V（円）', S.V]); rows.push(['DM単価 c（円）', S.c]);
+  if (S.mode === 2) rows.push(['閾値 c/V（pt）', +(S.c / S.V * 100).toFixed(4)]);
+  rows.push(['送付件数', L.k]); rows.push(['期待増分（件）', +L.inc.toFixed(2)]); rows.push(['期待利益（円）', Math.round(L.profit)]);
+  rows.push(['注意', '予測効果は推定値であり誤差を含む。過去データの送付が観測できない理由で選ばれていた場合、効果は偏る。']);
+  return rows;
+}
+function listRows(idxs, withRank){
+  const sc = S.sc, idc = idCol(); const feats = S.pop.header.filter(h => h !== idc && S.schema[h] && S.schema[h].role === 'feature');
+  const head = (withRank ? ['順位'] : []).concat([idc || '行番号', '予測効果(pt)', '送付時の予測反応率(%)', '期待増分利益(円)']).concat(feats);
+  const rows = [head];
+  idxs.forEach((i, r) => { rows.push((withRank ? [r + 1] : []).concat([idc ? S.pop.cols[idc][i] : i + 2, +(sc.cate[i] * 100).toFixed(3), +(sc.resp[i] * 100).toFixed(2), Math.round(sc.cate[i] * S.V - S.c)]).concat(feats.map(h => S.pop.cols[h][i]))); });
+  return rows;
+}
+window.__S = S;
+})();
+</script>
+</body>
+</html>
