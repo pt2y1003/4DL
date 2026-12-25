@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>預金フロー分析モック</title>
+<meta name="claude:search" content="銀行の預金の流れと預貸率を分析するウェブアプリのモック。支店担当者向けタブでは急な預金流出の一覧、企業ごとの資金の流れの図、融資資金が自行に留まる平均期間と預貸率の試算を操作できる。本部担当者向けタブでは預貸率悪化の寄与度を業種別、規模別、都道府県別、個社別に順位表で表示し、残高と出口の違いを簡単な例の図と2×2の表で説明し、融資資金が自行に留まる平均期間の推移も見られる。白地に緑と橙のダッシュボード。データはすべて架空。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#eef2f2);--sub:light-dark(#555c63,#a9b4b6);--line:light-dark(#d9dddf,#2b3639);--soft:light-dark(#f1f4f4,#172124);--own:light-dark(#008a78,#12a594);--oth:light-dark(#c8501e,#d9693a);--loan:light-dark(#8b929a,#7d878c);--rng:light-dark(#8cc9c0,#1d5a53);--head:light-dark(#0b5d63,#0a3f44);--ownbg:light-dark(#e0f1ef,#12312f);--othbg:light-dark(#fbe9e1,#3a2015)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,h3,p{margin:0}h2{font-size:21px;line-height:1.35}h3{font-size:16px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+.sub{color:var(--sub);font-size:14px}.scroll{overflow-x:auto}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 14px}
+select,input[type=number]{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 10px;width:100%}
+input[type=range]{width:100%;accent-color:var(--own);min-height:44px}
+:focus-visible{outline:3px solid var(--own);outline-offset:2px}
+button[aria-pressed=true]{background:var(--head);color:#fff;border-color:var(--head)}
+.tag{display:inline-block;font-size:13px;line-height:1;padding:4px 8px;border-radius:4px;background:var(--soft);color:var(--sub);font-weight:400;vertical-align:3px}
+.tag.est{background:none;border:1px dashed var(--sub)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+section{padding-block:28px;border-top:1px solid var(--line)}section:first-child{border:0}
+.grid{display:grid;gap:28px 40px}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--head);color:#fff}
+header .wrap{padding-top:16px}
+header h1{font-size:20px;font-weight:700}
+header p{font-size:13px;color:#d5e6e6}
+[role=tablist]{display:flex;gap:4px;margin-top:12px}
+[role=tab]{border:0;border-radius:6px 6px 0 0;background:transparent;color:#fff;font-weight:700;padding:10px 18px}
+[role=tab][aria-selected=true]{background:var(--bg);color:var(--ink)}
+</style>
+<header><div class="wrap"><h1>預金フロー分析</h1><p>モック。企業名と数値はすべて架空です</p>
+<div role="tablist" aria-label="利用者"><button role="tab" id="t-branch" aria-controls="branch">支店担当者</button><button role="tab" id="t-hq" aria-controls="hq">本部担当者</button></div></div></header>
+
+<style>
+.al{list-style:none;margin:14px 0 0;padding:0}
+.al button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 8px}
+.al button:hover{background:var(--soft)}
+.al b{font-size:17px}.al .amt{font-size:20px;font-weight:700;text-align:right}.al .r{text-align:right}
+.al .on{background:var(--soft)}
+.flow{width:100%;max-width:460px;display:block;margin:auto}
+.flow text{fill:var(--ink);font-size:13px;text-anchor:middle}.flow .b{font-weight:700;font-size:15px}.flow .big{font-size:26px;font-weight:700}
+.flow g{cursor:pointer}.flow .thin{stroke:var(--sub);stroke-width:1.2;fill:none;opacity:.75}
+.cp{list-style:none;padding:0;margin:12px 0}.cp li{padding:8px 0;border-top:1px solid var(--line)}
+.cp .row{display:flex;justify-content:space-between;gap:12px}.cp .bar{height:8px;border-radius:0 4px 4px 0;margin:4px 0}
+.act{font-size:14px}.days{border:1.5px dashed var(--sub);border-radius:0;margin:22px 0 18px;padding:4px 14px 10px}.days legend{font-size:14px;font-weight:700;padding:0 6px}.days p{font-size:14px;color:var(--sub)}.days label{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400;font-size:15px}.days input[type=radio]{width:20px;height:20px;margin:0;accent-color:var(--sub);flex:none}.days .dr{border-top:1px dashed var(--line)}.days .dr label{font-weight:700}.days input[type=range]{accent-color:var(--sub)}
+.fields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:16px 0}
+label{font-size:14px;font-weight:700}
+.split{display:flex;height:40px;gap:2px;margin:6px 0}.split i{display:block}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 24px;margin:16px 0}
+.kv strong{display:block;white-space:nowrap;font-size:clamp(20px,5.4vw,24px);line-height:1.25}
+.note{font-size:14px;color:var(--sub);margin-top:10px}
+.err{color:var(--oth);font-size:14px;min-height:1.4em}
+</style>
+<main class="wrap" id="branch" role="tabpanel" aria-labelledby="t-branch">
+<section><h2>急な預金流出 <span class="tag">実績</span></h2><p class="sub">中央支店、2026年12月25日時点。季節性を除いた通常の出金額と比べて大きいもの</p>
+<ul class="al" id="alerts"></ul>
+<button id="season" aria-pressed="false">季節要因とみた出金も表示</button></section>
+<section><div class="grid two"><div><h2>企業の資金の流れ <span class="tag">実績</span></h2>
+<div style="margin:12px 0"><label for="firm">企業を選ぶ</label><select id="firm"></select></div>
+<div id="bflow"></div></div><div id="bpanel"></div></div></section>
+<section><h2>融資した場合の試算 <span class="tag est">推計</span></h2><p class="sub" id="simfor"></p>
+<div class="fields"><div><label for="amt">融資額（百万円）</label><input id="amt" type="number" min="1" max="100000" step="10" inputmode="numeric" aria-describedby="amterr"></div>
+<div><label for="use">資金使途</label><select id="use"><option value="work">運転資金</option><option value="equip">設備資金</option><option value="refi">他行借入の借換</option></select></div>
+</div>
+<p class="err" id="amterr" aria-live="polite"></p><div id="sim"></div></section>
+</main>
+
+<style>
+.hero{display:grid;gap:20px 40px;align-items:end}
+@media(min-width:900px){.hero{grid-template-columns:auto minmax(0,1fr)}}
+.huge{font-size:clamp(40px,8vw,64px);font-weight:700;line-height:1.1;white-space:nowrap}
+.tools{display:flex;flex-wrap:wrap;gap:12px 24px;margin:16px 0;align-items:center}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-size:13px;color:var(--sub);text-align:right;font-weight:500;padding:8px;vertical-align:bottom;white-space:nowrap}
+td{text-align:right;padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+#rank{min-width:640px}
+#rank .name button{border:0;background:none;padding:4px 0;text-align:left;font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+#rank td:nth-child(3){font-weight:700;font-size:17px}
+.dv{position:relative;height:18px;width:220px}.dv i{position:absolute;top:2px;height:14px}.dv::after{content:"";position:absolute;left:var(--z);top:0;bottom:0;width:1px;background:var(--ink)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--sub)}.leg i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.flag{font-size:13px;color:var(--oth);display:block;font-weight:700}
+.tr{width:100%;height:260px;display:block}.tr text{font-size:13px;fill:var(--sub)}
+#tip{min-height:1.6em;font-size:14px}
+@media(max-width:600px){#rank .name{position:sticky;left:0;width:34vw;min-width:34vw;background:var(--bg);z-index:1;white-space:normal}.dv{width:150px}}
+</style>
+<main class="wrap" id="hq" role="tabpanel" aria-labelledby="t-hq" hidden>
+<section><h2>全行の預貸率 <span class="tag">実績</span></h2><p class="sub">2026年5月末から11月末までの6か月</p><div class="hero" id="kpi" style="margin-top:12px"></div></section>
+<style>
+.def{display:grid;gap:12px 40px;margin:14px 0 20px}@media(min-width:900px){.def{grid-template-columns:1fr 1fr}}
+.def p{font-size:15px}.def b{font-size:17px}
+.mx{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:8px}
+.mx .h{font-size:14px;font-weight:700;text-align:center;align-self:end}.mx .v{font-size:14px;font-weight:700;writing-mode:vertical-rl;text-align:center}
+.mx button{text-align:left;padding:14px;display:block;align-self:stretch;height:100%;border-width:2px;line-height:1.5;vertical-align:top;background:var(--ownbg);border-color:transparent;color:var(--ink)}
+.mx button.o{background:var(--othbg)}.mx button[aria-pressed=true]{border-color:var(--ink);background:var(--ownbg);color:var(--ink)}.mx button.o[aria-pressed=true]{background:var(--othbg)}
+#mxh{margin:4px 0 12px;font-size:15px}#mxs{margin-top:12px;padding:14px;background:var(--soft);border-radius:6px;font-size:15px}#mxs:empty{display:none}#mxs button{margin-top:10px}.mx .go{font-size:14px;margin-top:8px;text-decoration:underline;text-underline-offset:3px}
+.mx button:hover{border-color:var(--sub)}
+.mx strong{display:block;font-size:17px;line-height:1.35}.mx span{display:block;font-size:14px;margin-top:4px}.mx em{font-style:normal;font-size:14px;display:block;margin-top:8px;font-weight:700}
+</style>
+<section><h2>前提：「残高」と「出口」の違い</h2>
+<div class="def"><p><b>残高</b><br>口座の預金がいくら増減したか。自行の他の顧客との振込も含みます。</p><p><b>出口</b><br>他行など行外との間で、差し引きいくら出入りしたか。自行の顧客同士の振込は、銀行全体の預金を変えないので除きます。</p></div>
+<div class="grid two" style="align-items:start"><div><h3>簡単な例</h3><p class="sub">矢印は振込額。出口と残高は預金の増減で、＋が増加</p><svg id="ex" class="flow" style="max-width:560px;margin-top:8px" viewBox="0 0 420 236" role="img"></svg><p id="exn" aria-live="polite" style="font-size:15px;min-height:4.8em"></p></div><div><h3>企業を4つに分類</h3><p id="mxh"><b>マスを押すと、該当する企業が分かります。</b>簡単な例でも、当てはまる会社に色が付きます。</p><div class="mx" id="mx"></div><div id="mxs" aria-live="polite"></div></div></div>
+<p class="note">融資の実行・返済を除いた6か月間の増減で分類しています。行外との出入りがない、または釣り合っている企業（例のB社、F社）は、どのマスにも入りません。</p></section>
+<section id="rk"><h2>預貸率を悪化させた先の順位 <span class="tag">実績</span></h2><p class="sub">悪化への寄与度（pt）。＋は預貸率の悪化、−は改善。足すと全行の変化に一致します</p>
+<div class="tools"><div class="seg" id="dims" role="group" aria-label="集計の切り口"></div><div class="seg" role="group" aria-label="並び順"><button id="o-bad">悪化が大きい順</button><button id="o-good">改善が大きい順</button></div></div>
+<div id="crumb"></div>
+<div class="leg"><span><i style="background:var(--loan)"></i>貸出要因</span><span><i style="background:var(--oth)"></i>預金要因（悪化）</span><span><i style="background:var(--own)"></i>預金要因（改善）</span></div>
+<div class="scroll" tabindex="0" role="region" aria-label="寄与度の順位表"><table id="rank"></table></div>
+<p class="note" id="rkn"></p></section>
+<section id="hqd"><div class="grid two"><div><h2 id="hqname"></h2><div id="hflow"></div></div><div id="hpanel"></div></div></section>
+<section><h2>融資した資金が自行全体に留まる力の推移 <span class="tag est">推計</span></h2><p class="sub">融資の実行月ごとの12か月移動平均、金額加重。薄い点は月次の値</p>
+<div style="max-width:320px;margin:12px 0"><label for="tind">業種</label><select id="tind"></select></div>
+<div class="grid two"><div><h3>自行全体に留まる平均期間</h3><p class="sub">融資先の口座に加え、自行の他の顧客の口座に移った後の期間も含む。初めて他行へ出るまでの月数</p><svg id="trend" class="tr" role="img"></svg></div><div><h3>0次の割合</h3><p class="sub">融資直後に自行全体（融資先と他の顧客の口座）にある割合</p><svg id="trend0" class="tr" role="img"></svg></div></div>
+<p id="tip" aria-live="polite"></p><div id="tsum"></div><p class="note">平均期間は、実行時点の直近12か月の振込実績から計算します。口座内の資金が同じ割合で出ていくことと、その時点の取引関係が続くことを前提とし、他行へ出た後に戻る資金は見込んでいません。</p>
+<details><summary style="min-height:44px;cursor:pointer">数値を表で見る</summary><div class="scroll"><table id="ttab"></table></div></details></section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i),f=(x,d=0)=>x.toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d}),sg=(x,d=2)=>{const r=+x.toFixed(d);return(r>0?'+':r<0?'−':'')+f(Math.abs(r),d)};
+const sum=(a,g)=>a.reduce((s,x)=>s+g(x),0);
+// 単位は億円、6か月間。[名称,業種,規模,都道府県,期初預金,期初貸出,貸出増減,行外入金,行外出金,自社他行口座の比率,{自行内の支払先}]
+const E=[
+['A精工','製造','中堅企業','埼玉県',40,120,30,88,72,.35,{B商事:28,T建材:10,P:14}],
+['B商事','卸売','中堅企業','埼玉県',60,0,0,150,196,.3,{C運輸:8,P:6}],
+['C運輸','運輸','中小企業','群馬県',12,25,-2,20,15,.1,{P:9}],
+['D病院','医療・福祉','中堅企業','埼玉県',35,60,0,96,34,.05,{P:58}],
+['E建設','建設','中堅企業','埼玉県',45,80,40,60,62,.2,{B商事:18,G設備:12,P:10}],
+['F不動産','不動産','中小企業','埼玉県',18,150,25,14,38,.15,{E建設:6}],
+['G設備','建設','中小企業','栃木県',9,12,3,16,14,.1,{P:7}],
+['Hソフト','情報サービス','中小企業','東京都',22,0,0,40,52,.55,{P:4}],
+['I食品','製造','大企業','群馬県',150,200,10,260,245,.2,{B商事:14,P:30}],
+['J機械','製造','大企業','群馬県',180,90,-10,210,262,.45,{P:24}],
+['Kストア','小売','大企業','埼玉県',95,140,20,310,352,.25,{I食品:16,P:22}],
+['L精密','製造','中堅企業','長野県',55,45,5,80,58,.1,{P:12}],
+['M電材','卸売','中堅企業','東京都',30,35,8,95,112,.2,{A精工:9}],
+['N物流','運輸','中堅企業','東京都',26,70,12,44,50,.1,{P:13}],
+['O医療グループ','医療・福祉','中小企業','栃木県',14,22,0,40,18,.05,{P:19}],
+['P開発','不動産','中堅企業','東京都',70,260,60,30,84,.2,{E建設:20}],
+['Q観光','宿泊・飲食','中小企業','長野県',8,40,-3,22,13,.1,{P:7}],
+['Rホームセンター','小売','中堅企業','茨城県',33,30,0,120,128,.2,{P:9}],
+['S情報','情報サービス','中堅企業','東京都',64,0,0,70,108,.6,{P:8}],
+['T建材','卸売','中小企業','栃木県',11,9,1,26,29,.1,{}]
+].map((a,i)=>mk(a,'firm',i<8));
+function mk(a,type,branch){return{name:a[0],ind:a[1],size:a[2],pref:a[3],D:a[4],B:a[5],dB:a[6],I:a[7],O:a[8],self:a[9],pay:a[10],type,branch,recv:{}}}
+[['製造','小規模企業','群馬県',1500,1700,20,900,925,70],['建設','中小企業','埼玉県',900,1200,25,600,618,45],['卸売','中小企業','東京都',1100,1100,5,820,846,30],['小売','小規模企業','栃木県',800,900,5,560,566,40],['運輸','中小企業','茨城県',500,600,5,300,305,30],['医療・福祉','中小企業','埼玉県',700,650,5,380,352,45],['不動産','小規模企業','東京都',700,1700,20,260,290,8],['情報サービス','中小企業','東京都',450,250,0,240,252,22],['宿泊・飲食','小規模企業','長野県',350,400,-5,140,136,15]]
+.forEach(a=>E.push(mk(['その他（'+a[0]+'）',...a.slice(0,8),.2,{P:a[8]}],'agg')));
+[['埼玉県',.36],['群馬県',.16],['栃木県',.14],['茨城県',.12],['東京都',.12],['長野県',.10]].forEach(([p,s])=>E.push(mk(['個人（'+p+'）','個人','個人',p,11800*s,3600*s,45*s,900*s,1060*s,0,{}],'person')));
+E.push(mk(['業種不明','業種不明','不明','不明',150,100,5,60,72,.2,{}],'unk'));
+const by={};E.forEach(e=>by[e.name]=e);
+E.forEach(e=>Object.entries(e.pay).forEach(([k,v])=>{const t=k==='P'?by['個人（'+e.pref+'）']:by[k];t.recv[e.name]=(t.recv[e.name]||0)+v}));
+const D0=sum(E,e=>e.D),B0=sum(E,e=>e.B),L0=B0/D0,D1=D0+sum(E,e=>e.dB+e.I-e.O),B1=B0+sum(E,e=>e.dB),L1=B1/D1;
+E.forEach(e=>{e.N=e.I-e.O;e.pi=sum(Object.values(e.pay),x=>x);e.ri=sum(Object.values(e.recv),x=>x);
+e.cl=(1-L0)*e.dB/D1*100;e.cd=-L0*e.N/D1*100;e.cx=e.cl+e.cd;e.cb=(e.dB-L0*(e.dB+e.N+e.ri-e.pi))/D1*100});
+const firms=E.filter(e=>e.type==='firm'),BR=firms.filter(e=>e.branch),INDS=[...new Set(E.filter(e=>e.type==='firm').map(e=>e.ind))];
+const share=e=>e.pi/(e.pi+e.O),indShare=i=>{const a=E.filter(e=>e.ind===i);return sum(a,e=>e.pi)/sum(a,e=>e.pi+e.O)};
+const S={tab:'branch',firm:'B商事',season:false,view:'xo',amt:1000,use:'work',dim:'ind',order:'bad',drill:null,hq:'B商事',hview:'src',tind:'全体',dm:'ind',days:15,quad:null};
+
+function parties(e,v){
+ const ext=(t,ns,ks)=>ns.map((n,i)=>[n,t*ks[i],0]);
+ if(v==='xo'){const r=ext(e.O*(1-e.self),['仕入先ア','外注先イ','その他の他行口座'],[.45,.3,.25]);r[0][2]='卸売';r[1][2]='製造';r[2][2]='全業種';r.unshift(['自社の他行口座',e.O*e.self,e.ind]);return r.filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])}
+ if(v==='oo')return Object.entries(e.pay).map(([k,v])=>[k==='P'?'個人口座（給与など）':k,v]).sort((a,b)=>b[1]-a[1]);
+ if(v==='xi')return ext(e.I,['販売先カ','販売先キ','その他の他行口座'],[.5,.28,.22]);
+ return Object.entries(e.recv).map(([k,v])=>[k,v]).sort((a,b)=>b[1]-a[1])}
+const mm=x=>f(x*100/6);
+
+function flow(e,view){
+ const inn=view==='src'||view==='xi',s=share(e),si=e.ri/(e.ri+e.I),o=Math.max(3,s*96),x=Math.max(3,(1-s)*96),q=L=>'<path class="thin" d="'+L+'" marker-end="url(#ah-'+S.tab+')"/>';
+ const band=(v,tx,bx,w,c)=>`<g data-v="${v}" opacity="${view===v?1:inn?.14:.38}"><path d="M${tx-w/2} 66C${tx-w/2} 125 ${bx-w/2} 125 ${bx-w/2} 176H${bx+w/2}C${bx+w/2} 125 ${tx+w/2} 125 ${tx+w/2} 66Z" fill="var(--${c})"/><path d="M${bx-w/2-9} 175H${bx+w/2+9}L${bx} 194Z" fill="var(--${c})"/></g>`;
+ const up=(v,x1,x2,p,c)=>{if(!inn)return q(`M${x1} 196L${x2} 68`);const w=4+p*16,dx=x2-x1,L=Math.hypot(dx,128),ux=dx/L,uy=-128/L,h=16,bx=x2-ux*h,by=68-uy*h,k=w/2+7;
+  return`<g data-v="${v}" opacity="${view===v?1:.38}"><path d="M${x1} 196L${bx} ${by}" stroke="var(--${c})" stroke-width="${w}"/><path d="M${bx-uy*k} ${by+ux*k}L${x2} 68L${bx+uy*k} ${by-ux*k}Z" fill="var(--${c})"/></g>`};
+ const node=(v,on,X,Y,w,t,u,bg,l)=>`<g data-v="${v}" role="button" tabindex="0" aria-label="${l}"><rect x="${X}" y="${Y}" width="${w}" height="54" rx="4" fill="var(--${bg})" stroke="${on?'var(--ink)':'none'}" stroke-width="2"/><text class="b" x="${X+w/2}" y="${Y+23}">${t}</text><text x="${X+w/2}" y="${Y+43}">${u}</text></g>`;
+ const own=inn?si:s,w=inn?'から':'へ',z=inn?'入金 ':'出金 ',a=inn?e.ri:e.pi,b=inn?e.I:e.O,ownOn=view==='oo'||view==='src',op=k=>k?1:.55;
+ return`<svg class="flow" viewBox="0 0 400 300" role="group" aria-label="${e.name}の資金の流れ"><defs><marker id="ah-${S.tab}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="var(--sub)" stroke-width="1.4"/></marker></defs>
+ ${band('oo',118,80,o,'own')}${band('xo',262,304,x,'oth')}
+ ${up('src',150,172,si,'own')}${up('xi',234,204,1-si,'oth')}${inn?'':'<text x="190" y="176">入金</text>'}
+ ${q('M162 214H238')}${q('M238 234H162')}
+ ${q('M100 252V272Q100 278 94 278H66Q60 278 60 272V254')}<path class="thin" stroke-dasharray="4 4" d="M324 252V272Q324 278 318 278H290Q284 278 284 272V254" marker-end="url(#ah-${S.tab})"/>
+ <g data-v="${inn?'src':'oo'}" opacity="${op(ownOn)}"><text class="big" x="28" y="112">${f(own*100)}%</text><text x="28" y="132">自行${w}</text></g><g data-v="${inn?'xi':'xo'}" opacity="${op(!ownOn)}"><text class="big" x="372" y="112">${f((1-own)*100)}%</text><text x="372" y="132">他行${w}</text></g>
+ ${node(inn?'xo':'xi',0,60,12,280,e.name,z+mm(a+b)+'百万円/月','soft',inn?'出金の表示に切り替え':'入金の表示に切り替え')}
+ ${node(inn?'src':'oo',ownOn,2,196,158,'自行の口座',mm(a)+'百万円','ownbg','自行の相手先を表示')}
+ ${node(inn?'xi':'xo',!ownOn,240,196,158,'他行の口座',mm(b)+'百万円','othbg','他行の相手先を表示')}</svg>
+ <p class="sub">${inn?'月平均の入金の内訳。薄い帯は出金':'月平均の出金の行き先。同業種平均は自行へ'+f(indShare(e.ind)*100)+'%。細い矢印は入金、行間の移動、行内の循環（他行内は観測不可）'}</p>`}
+
+// 業種別の滞留日数 = 期初預金 ÷ 1か月の出金額 × 30（個社データのある企業で集計）
+const DAY=Object.fromEntries(['全業種',...INDS].map(i=>{const a=firms.filter(e=>i==='全業種'||e.ind===i);return[i,sum(a,e=>e.D)/(sum(a,e=>e.pi+e.O)/6)*30]}));
+const dayOf=i=>S.dm==='man'?S.days:DAY[i];
+const estText=(v,i)=>`自行に移った場合の平均残高 <b>約+${f(v*100/6*dayOf(i)/30)}百万円</b>（推計値、${S.dm==='man'?'':i+'の平均 '}${f(dayOf(i))}日）`;
+function dayCtl(){const o=(m,t)=>`<label><input type="radio" name="dm-${S.tab}" data-m="${m}"${S.dm===m?' checked':''}>${t}</label>`;return`<fieldset class="days"><legend><span class="tag est">仮定</span> 下の平均残高の推計に使う滞留日数</legend><p>入金された資金が、口座から出ていくまでの日数をどう置くか</p>${o('ind','業種別の自行実績から推計')}${o('man','日数を自分で指定')}${S.dm==='man'?`<div class="dr"><label for="days-${S.tab}">滞留日数 <span class="dv0">${S.days}日</span></label><input class="dayr" id="days-${S.tab}" type="range" min="1" max="120" value="${S.days}"></div>`:''}</fieldset>`}
+function panel(e,view,hq){
+ const V=[['xo','他行への出金'],['oo','自行への出金'],['src','自行からの入金'],['xi','他行からの入金']],P=parties(e,view),m=Math.max(1,...P.map(p=>p[1])),c=view[0]==='x'?'oth':'own';
+ return`<h3>${V.find(v=>v[0]===view)[1]} <span class="sub">上位、百万円/月</span></h3><div class="seg" style="margin-top:10px">${V.map(v=>`<button data-v="${v[0]}" aria-pressed="${v[0]===view}">${v[1]}</button>`).join('')}</div>${view==='xo'?dayCtl():''}
+ <ul class="cp">${P.length?P.slice(0,5).map(p=>`<li><div class="row"><b>${p[0]}</b><b>${mm(p[1])}</b></div><div class="bar" style="width:${p[1]/m*100}%;background:var(--${c})"></div>${view==='xo'?`<p class="act est0" data-a="${p[1]}" data-i="${p[2]}">${estText(p[1],p[2])}</p>`:''}</li>`).join(''):'<li>該当する取引はありません</li>'}</ul>
+ ${view==='xo'?'<p class="note">推計値＝月平均の出金額×滞留日数÷30。全額が自行の口座に移ると置いた値です。業種別の自行実績は、その業種の「預金残高÷1か月の出金額×30」で求めます。</p>':''}
+ ${hq&&view==='src'?'<p class="note">漏れた資金がどこから来たかの手がかりです。1段階前までの振込実績です。</p>':''}`}
+
+// 月次の遷移行列Q（自行内のみ）。行 i の合計が1に足りない分が他行への流出
+const ix=Object.fromEntries(E.map((e,i)=>[e.name,i])),payee=(e,k)=>ix[k==='P'?'個人（'+e.pref+'）':k];
+const Qm=E.map((e,i)=>{const t=Math.min(1,(e.pi+e.O)/6/e.D),w=E.map(()=>0);w[i]=1-t;for(const k in e.pay)w[payee(e,k)]+=t*e.pay[k]/(e.pi+e.O);return w});
+
+// 各口座の資金が、初めて他行へ出るまでの平均月数 T=(I−Q)^{-1}1
+const TM=(()=>{let t=E.map(()=>1);for(let k=0;k<4000;k++)t=Qm.map(w=>1+w.reduce((s,q,j)=>s+q*t[j],0));return t})();
+// そのうち融資先自身の口座にある月数
+const own1=e=>{if(e.g)return e.g;const i=ix[e.name];let g=E.map(()=>0);for(let k=0;k<4000;k++)g=Qm.map((w,a)=>(a===i?1:0)+w.reduce((s,q,j)=>s+q*g[j],0));return e.g=g};
+function loan(e,use){
+ const s=share(e),keep={work:.2,equip:.05,refi:0}[use],own=use==='refi'?0:(1-keep)*s*(use==='equip'?.8:1),v=E.map(()=>0);
+ v[ix[e.name]]=keep;for(const k in e.pay)v[payee(e,k)]+=own*e.pay[k]/e.pi;
+ return{keep,own,out:1-keep-own,v,T:v.reduce((a,x,i)=>a+x*TM[i],0)}}
+function sim(){
+ const e=by[S.firm],A=+S.amt,ok=Number.isFinite(A)&&A>0&&A<=100000;$('amterr').textContent=ok?'':'融資額は1〜100,000百万円で入力してください';
+ $('simfor').textContent=e.name+'（'+e.ind+'、'+(e.B?'既存貸出 '+f(e.B)+'億円':'貸出なしの純預金先')+'）';if(!ok){$('sim').innerHTML='';return}
+ const p=loan(e,S.use),n=1-p.out,l=A/100,rf=S.use==='refi';
+ const bB=sum(BR,e=>e.B+e.dB),bD=700+sum(BR,e=>e.D+e.dB+e.N+e.ri-e.pi),ldr=(B,D)=>(B+l)/(D+n*l)*100;
+ const bar=(v,h)=>`<div class="split" style="height:${h}px" aria-hidden="true">${v.map(([w,c])=>w>0?`<i style="flex:${w} 0 0;background:var(--${c})"></i>`:'').join('')}</div>`;
+ const cmp=BR.map(x=>{const p=loan(x,S.use),g=own1(x);return{n:x.name,T:p.T,s:p.v.reduce((a,q,i)=>a+q*g[i],0)}}).sort((a,b)=>b.T-a.T),mx=Math.max(.1,cmp[0].T);
+ $('sim').innerHTML=`<div class="grid two"><div><h3>1次の行き先（融資直後）</h3>${bar([[p.keep,'loan'],[p.own,'own'],[p.out,'oth']],56)}
+ <div class="leg"><span><i style="background:var(--loan)"></i>口座に残る ${f(p.keep*A)}</span><span><i style="background:var(--own)"></i>自行の他口座へ ${f(p.own*A)}</span><span><i style="background:var(--oth)"></i>他行へ ${f(p.out*A)}</span></div>
+<div class="kv" style="margin-top:22px"> <div>支店の預貸率<strong>${f(ldr(bB,bD),1)}%</strong><span class="sub">融資前 ${f(bB/bD*100,1)}%</span></div><div>全行の預貸率<strong>${f(ldr(B1,D1),2)}%</strong><span class="sub">融資前 ${f(L1*100,2)}%</span></div></div></div>
+ <div><h3>融資した資金が、自行全体に留まる平均期間</h3><p style="font-size:15px;margin:6px 0"><b>融資先の口座だけの期間ではありません。</b>支払先の企業や従業員など、自行にある他の顧客の口座へ移った後の期間も合計しています。</p><p class="sub">同じ資金使途で支店の8社に融資した場合の比較</p>${rf?'':'<div class="leg" style="margin-top:8px"><span><i style="background:var(--loan)"></i>融資先の口座にある期間</span><span><i style="background:var(--own)"></i>他の顧客の自行口座にある期間</span></div>'}
+ ${rf?'<p class="note">借換では、資金がすぐに他行への返済に充てられるため、どの企業でも0か月です。</p>':`<ul class="cp">${cmp.map(c=>{const on=c.n===e.name;return`<li><div class="row"><b${on?'':' style="font-weight:400"'}>${c.n}${on?'（選択中）':''}</b><b>${f(c.T,1)}か月</b></div><div class="bar" style="display:flex;gap:2px;overflow:hidden;height:${on?14:8}px;width:${c.T/mx*100}%" aria-hidden="true"><i style="flex:${c.s} 0 0;background:var(--loan)"></i><i style="flex:${c.T-c.s} 0 0;background:var(--own)"></i></div>${on?`<p class="act">融資先の口座 ${f(c.s,1)}か月＋他の顧客の自行口座 ${f(+c.T.toFixed(1)-+c.s.toFixed(1),1)}か月</p>`:''}</li>`}).join('')}</ul>`}
+ <p class="note">1円あたり、自行のどの口座からも出て、初めて他行へ移るまでの平均月数です。行内の振込実績から計算し、自行の顧客の間で資金が回る企業ほど長くなります。他行へ出た後に戻ってくる資金は見込んでいません。</p></div></div>
+ <p class="note">期中の返済は含みません。預貸率は、1次の支払いが済んだ時点の値です。支店分は、8社と個人預金700億円で計算した例です。</p>`}
+
+const AL=[['B商事','12/24',1850,'シキンイドウ','自社の他行口座',4.6],['F不動産','12/23',620,'ヨウチダイ','仕入先ア',3.1],['Hソフト','12/21',480,'シキンイドウ','自社の他行口座',5.2],['A精工','12/18',310,'シイレダイキン','外注先イ',2.3],['D病院','12/10',640,'ショウヨ','個人口座',1,1]];
+function branch(){
+ const e=by[S.firm];$('season').setAttribute('aria-pressed',S.season);
+ $('alerts').innerHTML=AL.filter(a=>S.season||!a[6]).map(a=>`<li><button data-f="${a[0]}" class="${a[0]===S.firm?'on':''}"><b>${a[0]}</b><span class="amt">${f(a[2])}百万円</span><span class="sub">${a[1]}　摘要「${a[3]}」　${a[4]}へ</span><span class="sub r">${a[6]?'例年並みの賞与':'通常の'+a[5]+'倍'}</span></button></li>`).join('');
+ $('firm').value=S.firm;$('bflow').innerHTML=flow(e,S.view);$('bpanel').innerHTML=panel(e,S.view);
+ if(document.activeElement!==$('amt'))$('amt').value=S.amt;$('use').value=S.use;sim()}
+
+const QD=[['vis','見えている漏れ口','自社の資金が行外へ出て、残高も減っている',1],['hid','隠れた漏れ口','自行の他の顧客から受け取った資金を行外へ出している。残高だけでは気づけない',1],['sup','自行内への供給役','行外から資金を取り込み、それ以上に自行の他の顧客へ支払っている。残高だけだと悪く見える',0],['ear','預金の稼ぎ手','行外から資金を取り込み、残高も減っていない',0]];
+const bal=e=>e.N+e.ri-e.pi,quad=e=>e.N<0?(bal(e)<0?'vis':'hid'):e.N>0?(bal(e)<0?'sup':'ear'):'';
+const EXN={'':'A社に入った100は、B社、C社を通って他行へ出ました。3社とも残高は横ばいですが、漏れ口はC社です。残高だけでは分かりません。',
+vis:'E社は自社の預金100を他行へ出し、残高も100減りました。残高だけを見ても気づけます。',hid:'C社はB社から受け取った100を他行へ出しました。残高は横ばいなのに、銀行の預金は100減っています。',
+sup:'D社は他行から100を取り込み、自社の預金と合わせて200をF社へ支払いました。残高は100減りましたが、銀行の預金は100増えています。',ear:'A社は他行から100を取り込み、B社へ支払いました。残高は横ばいで、銀行の預金は100増えています。'};
+function example(){
+ const Q=S.quad||'',X=[0,104,182,260,364],hot={sup:['D社'],hid:['C社'],ear:['A社'],vis:['E社']}[Q]||[],col=Q==='sup'||Q==='ear'?'own':'oth';
+ const nd=(i,y,n,b,o)=>{const on=hot.includes(n);return`<g opacity="${Q&&!on?.35:1}"><rect x="${X[i]}" y="${y}" width="56" height="40" rx="4" fill="var(--${on?col+'bg':'bg'})" stroke="var(--${on?col:'sub'})" stroke-width="${on?3:1}"/><text class="b" x="${X[i]+28}" y="${y+25}">${n}</text><text x="${X[i]+28}" y="${y+57}">出口 ${sg(o,0)}</text><text x="${X[i]+28}" y="${y+74}">残高 ${sg(b,0)}</text></g>`};
+ const ar=(i,y,k,v=100)=>{const on=Q&&k===Q,x=X[i]+57,z=X[i+1]-1,c=on?col:'sub',t=i===0?74:i===3?346:(x+z)/2;return`<g opacity="${Q&&!on?.35:1}"><path d="M${x} ${y+20}H${z-7}" stroke="var(--${c})" stroke-width="${on?5:2}"/><path d="M${z-9} ${y+12}L${z} ${y+20}L${z-9} ${y+28}Z" fill="var(--${c})"/><text x="${t}" y="${y+7}">${v}</text></g>`};
+ const ot=x=>`<rect x="${x}" y="3" width="56" height="230" rx="4" fill="var(--othbg)"/><text class="b" x="${x+28}" y="122">他行</text>`;
+ $('ex').innerHTML=`<rect x="92" y="3" width="236" height="230" rx="8" fill="var(--soft)" stroke="var(--own)" stroke-width="2"/><text class="b" x="210" y="24">自行</text>`+ot(0)+ot(364)
+ +ar(0,40,'ear')+nd(1,40,'A社',0,100)+ar(1,40)+nd(2,40,'B社',0,0)+ar(2,40)+nd(3,40,'C社',0,-100)+ar(3,40,'hid')
+ +ar(0,145,'sup')+nd(1,145,'D社',-100,100)+ar(1,145,'',200)+nd(2,145,'F社',200,0)+nd(3,145,'E社',-100,-100)+ar(3,145,'vis');
+ $('ex').setAttribute('aria-label',EXN[Q]);$('exn').textContent=EXN[Q]}
+const DIM={ind:'業種別',size:'規模別',pref:'都道府県別',firm:'個社別'};
+function rows(){
+ let src=S.quad?firms.filter(e=>quad(e)===S.quad):E;if(S.drill)src=E.filter(e=>e[S.drill[0]]===S.drill[1]);
+ const key=e=>(S.dim==='firm'||S.drill||S.quad)?(e.type==='firm'?e.name:e.type==='agg'?'その他の法人（合計）':e.type==='person'?'個人（合計）':e.name):e[S.dim],G={};
+ src.forEach(e=>(G[key(e)]??=[]).push(e));
+ return Object.entries(G).map(([n,a])=>({n,cl:sum(a,e=>e.cl),cd:sum(a,e=>e.cd),cx:sum(a,e=>e.cx),cb:sum(a,e=>e.cb),up:sum(a,e=>Math.max(0,e.cx)),dn:sum(a,e=>Math.min(0,e.cx)),firm:a.length===1&&a[0].type==='firm',q:a.length===1&&a[0].type==='firm'?quad(a[0]):''})).sort((x,y)=>S.order==='bad'?y.cx-x.cx:x.cx-y.cx)}
+function hq(){
+ const cl=sum(E,e=>e.cl),cd=sum(E,e=>e.cd);
+ $('kpi').innerHTML=`<div><div class="huge">${f(L1*100,1)}%</div><p>${f(L0*100,1)}%から <b>${sg((L1-L0)*100)}pt</b> 上昇</p></div><div><p><b>上昇の内訳</b></p><div class="split" style="height:52px" aria-hidden="true"><i style="flex:${cl} 0 0;background:var(--loan)"></i><i style="flex:${cd} 0 0;background:var(--oth)"></i></div><div class="leg"><span><i style="background:var(--loan)"></i>貸出要因 ${sg(cl)}pt（貸出 ${sg(B1-B0,0)}億円）</span><span><i style="background:var(--oth)"></i>預金要因 ${sg(cd)}pt（行外への純流出 ${f(-sum(E,e=>e.N))}億円）</span></div></div>`;
+ example();
+ const bt=k=>{const d=QD.find(q=>q[0]===k),a=firms.filter(e=>quad(e)===k).sort((x,y)=>Math.abs(y.cd)-Math.abs(x.cd));return`<button data-q="${k}" class="${d[3]?'o':''}" aria-pressed="${S.quad===k}"><strong>${d[1]}</strong><span>${d[2]}</span><em>${a.length}社</em><span class="go">${S.quad===k?'選択を解除':'企業を見る'}</span></button>`};
+ {const q=QD.find(q=>q[0]===S.quad);$('mxs').innerHTML=q?`<b>${q[1]}</b>：${firms.filter(e=>quad(e)===q[0]).sort((x,y)=>Math.abs(y.cd)-Math.abs(x.cd)).map(e=>e.name).join('、')}<br><button data-j="1">この企業の順位表を見る</button>`:''}
+ $('mx').innerHTML=`<div></div><div class="h">残高が減少</div><div class="h">残高が増加または横ばい</div><div class="v">行外へ流出</div>${bt('vis')}${bt('hid')}<div class="v">行外から流入</div>${bt('sup')}${bt('ear')}`;
+ $('dims').innerHTML=Object.entries(DIM).map(([k,v])=>`<button data-d="${k}" aria-pressed="${!S.drill&&!S.quad&&S.dim===k}">${v}</button>`).join('');
+ $('o-bad').setAttribute('aria-pressed',S.order==='bad');$('o-good').setAttribute('aria-pressed',S.order==='good');
+ $('crumb').innerHTML=S.quad?`<p style="margin:0 0 10px"><button id="back">絞り込みを解除</button>　<b>${QD.find(q=>q[0]===S.quad)[1]}</b>だけを表示</p>`:S.drill?`<p style="margin:0 0 10px"><button id="back">${DIM[S.drill[0]]}に戻る</button>　<b>${S.drill[1]}</b>の内訳</p>`:'';
+ const R=rows(),pos=Math.max(.01,...R.map(r=>Math.max(0,r.cl)+Math.max(0,r.cd))),neg=Math.max(...R.map(r=>-(Math.min(0,r.cl)+Math.min(0,r.cd)))),T=pos+neg,z=neg/T*100,grp=S.dim!=='firm'&&!S.drill&&!S.quad;
+ const dv=r=>{let p=0,n=0,h='';[[r.cl,'loan'],[r.cd,r.cd>0?'oth':'own']].forEach(([v,c])=>{const w=Math.abs(v)/T*100;if(v>0){h+=`<i style="left:${z+p}%;width:${w}%;background:var(--${c})"></i>`;p+=w}else{n+=w;h+=`<i style="left:${z-n}%;width:${w}%;background:var(--${c})"></i>`}});return`<div class="dv" style="--z:${z}%">${h}</div>`};
+ const tot=k=>sum(R,r=>r[k]);
+ $('rank').innerHTML=`<thead><tr><th class="name">${grp?DIM[S.dim].replace('別',''):'企業'}</th><th></th><th>悪化への寄与度<br>（出口）</th><th>うち貸出</th><th>うち預金</th>${grp?'<th>悪化先計</th><th>改善先計</th>':''}<th>参考：残高で<br>見た寄与度</th></tr></thead><tbody>${R.map(r=>{const cl=grp||r.firm;return`<tr><td class="name">${cl?`<button data-n="${r.n}">${r.n}</button>`:r.n}${r.q?`<span class="${r.q==='hid'?'flag':'sub'}" style="display:block">${QD.find(q=>q[0]===r.q)[1]}</span>`:''}</td><td>${dv(r)}</td><td>${sg(r.cx)}</td><td>${sg(r.cl)}</td><td>${sg(r.cd)}</td>${grp?`<td>${sg(r.up)}</td><td>${sg(r.dn)}</td>`:''}<td>${sg(r.cb)}</td></tr>`}).join('')}
+ <tr><td class="name"><b>合計</b></td><td></td><td>${sg(tot('cx'))}</td><td>${sg(tot('cl'))}</td><td>${sg(tot('cd'))}</td>${grp?`<td>${sg(tot('up'))}</td><td>${sg(tot('dn'))}</td>`:''}<td>${sg(tot('cb'))}</td></tr></tbody>`;
+ $('rkn').textContent=(grp?'「悪化先計」と「改善先計」は、区分の中で悪化させた企業と改善させた企業を、それぞれ合計した値です。':'')+'順位は出口で付けています。残高で見た寄与度は、預金の増減を口座残高で数えた従来の見方です（貸出の増減はどちらにも含みます）。';
+ const e=by[S.hq];$('hqname').innerHTML=e.name+'の資金の流れ <span class="tag">実績</span>';$('hflow').innerHTML=flow(e,S.hview);
+ $('hpanel').innerHTML=`<div class="kv" style="margin-top:0"><div>悪化への寄与度（出口）<strong>${sg(e.cx)}pt</strong></div><div>悪化への寄与度（残高）<strong>${sg(e.cb)}pt</strong></div></div>`+panel(e,S.hview,1);
+ $('tind').value=S.tind;trend()}
+
+function series(){
+ let k=[...S.tind].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7);const rnd=()=>(k=(k*1664525+1013904223)>>>0)/2**32-.5,am=S.tind==='全体'?.05:.1;
+ // 直近の水準は振込データから計算（貸出残高で加重）、過去の推移は架空
+ const a=E.filter(e=>(e.type==='firm'||e.type==='agg')&&(S.tind==='全体'||e.ind===S.tind)).map(e=>[e.B+1,loan(e,'work')]),W=sum(a,x=>x[0]),T=sum(a,x=>x[0]*x[1].T)/W,Z=sum(a,x=>x[0]*(1-x[1].out))/W*100,dt=S.tind==='全体'?.25:rnd()*.7,dz=S.tind==='全体'?.08:rnd()*.2;
+ const m=Array.from({length:35},(_,i)=>{const t=1-i/34;return[Z*(1+dz*t+rnd()*am),T*(1+dt*t+rnd()*am*2)]});
+ return Array.from({length:24},(_,i)=>{const w=m.slice(i,i+12),d=new Date(2024,11+i,1);return{l:d.getFullYear()+'/'+(d.getMonth()+1),a:sum(w,x=>x[0])/12,b:sum(w,x=>x[1])/12,pa:m[i+11][0],pb:m[i+11][1]}})}
+let TS=[];
+const tipText=d=>`${d.l}　平均期間 ${f(d.b,1)}か月　0次 ${f(d.a,1)}%`;
+function line(id,k,u,name){
+ const v=$(id),W=v.clientWidth;if(!W)return;
+ const H=260,l=52,r=14,t=22,b=30,raw=Math.max(...TS.map(d=>Math.max(d[k],d['p'+k])))*1.1,st=[1,2,5,10,20,50].find(x=>raw/x<=5)||100,mx=Math.ceil(raw/st)*st,x=i=>l+(W-l-r)*i/23,y=q=>H-b-(H-t-b)*q/mx;
+ let h='';for(let q=0;q<=mx;q+=st)h+=`<line x1="${l}" x2="${W-r}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${l-8}" y="${y(q)+4}" text-anchor="end">${q}${u}</text>`;
+ TS.forEach((d,i)=>{if(i%6===0)h+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${d.l}</text>`;h+=`<circle cx="${x(i)}" cy="${y(d['p'+k])}" r="2.5" fill="var(--own)" opacity=".35"/>`});
+ h+=`<path d="M${TS.map((d,i)=>x(i).toFixed(1)+' '+y(d[k]).toFixed(1)).join('L')}" fill="none" stroke="var(--own)" stroke-width="2.5"/><line class="cur" y1="${t}" y2="${H-b}" stroke="var(--ink)" visibility="hidden"/>`;
+ v.innerHTML=h;v.setAttribute('aria-label',`${name}は${TS[0].l}の${f(TS[0][k],1)}${u}から${TS[23].l}の${f(TS[23][k],1)}${u}`);
+ v.onpointermove=v.onpointerdown=ev=>{const i=Math.max(0,Math.min(23,Math.round((ev.clientX-v.getBoundingClientRect().left-l)/(W-l-r)*23)));
+  for(const s of document.querySelectorAll('.tr')){const c=s.querySelector('.cur'),X=l+(s.clientWidth-l-r)*i/23;if(c){c.setAttribute('x1',X);c.setAttribute('x2',X);c.setAttribute('visibility','visible')}}$('tip').textContent=tipText(TS[i])}}
+function trend(){
+ if(!$('trend').clientWidth)return;TS=series();line('trend','b','か月','平均期間');line('trend0','a','%','0次の割合');
+ const e=TS[23],p=TS[11],db=+(e.b-p.b).toFixed(1),mix=+(db*.3).toFixed(1);
+ $('tip').textContent=tipText(e);
+ $('tsum').innerHTML=`<div class="kv"><div>平均期間の前年差<strong>${sg(db,1)}か月</strong><span class="sub">${e.l}</span></div><div>うち構成要因<strong>${sg(mix,1)}か月</strong><span class="sub">業種・資金使途の構成</span></div><div>うち区分内の変化<strong>${sg(db-mix,1)}か月</strong><span class="sub">同じ区分での長さ</span></div><div>0次の前年差<strong>${sg(e.a-p.a,1)}pt</strong><span class="sub">${e.l}</span></div></div>`;
+ $('ttab').innerHTML='<tr><th>実行月</th><th>平均期間</th><th>0次</th></tr>'+TS.map(d=>`<tr><td>${d.l}</td><td>${f(d.b,1)}か月</td><td>${f(d.a,1)}%</td></tr>`).join('')}
+
+function draw(){for(const t of['branch','hq']){$(t).hidden=S.tab!==t;$('t-'+t).setAttribute('aria-selected',S.tab===t);$('t-'+t).tabIndex=S.tab===t?0:-1}S.tab==='hq'?hq():branch()}
+function go(t){S.tab=t;try{history.replaceState(null,'','#'+t)}catch{}draw()}
+$('firm').innerHTML=BR.map(e=>`<option value="${e.name}">${e.name}（${e.ind}）</option>`).join('');
+$('tind').innerHTML=['全体',...INDS].map(i=>`<option>${i}</option>`).join('');
+['branch','hq'].forEach(t=>{$('t-'+t).onclick=()=>go(t);$('t-'+t).onkeydown=e=>{if(/Arrow(Left|Right)/.test(e.key)){const n=t==='hq'?'branch':'hq';go(n);$('t-'+n).focus()}}});
+const pick=(root,sel,fn)=>{const h=ev=>{const b=ev.target.closest(sel);if(b&&$(root).contains(b)){ev.preventDefault();fn(b)}};$(root).addEventListener('click',h);$(root).addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.closest('g[role=button]'))h(ev)})};
+const refocus=(r,b,k)=>{const v=b.dataset[k];$(r).querySelector(`${b.tagName}[data-${k}="${v}"]`)?.focus({preventScroll:true})};
+const jump=i=>$(i).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
+pick('alerts','button',b=>{S.firm=b.dataset.f;S.view=S.firm==='D病院'?'oo':'xo';draw();jump('firm')});
+for(const r of['bflow','bpanel'])pick(r,'[data-v]',b=>{S.view=b.dataset.v;draw();refocus(r,b,'v')});
+for(const r of['hflow','hpanel'])pick(r,'[data-v]',b=>{S.hview=b.dataset.v;draw();refocus(r,b,'v')});
+for(const r of['bpanel','hpanel']){pick(r,'[data-m]',b=>{S.dm=b.dataset.m;draw();refocus(r,b,'m')});
+ $(r).addEventListener('input',ev=>{if(!ev.target.matches('.dayr'))return;S.days=+ev.target.value;$(r).querySelector('.dv0').textContent=S.days+'日';$(r).querySelectorAll('.est0').forEach(p=>p.innerHTML=estText(+p.dataset.a,p.dataset.i))})}
+pick('dims','button',b=>{S.dim=b.dataset.d;S.drill=S.quad=null;draw();refocus('dims',b,'d')});
+pick('mx','button',b=>{S.quad=S.quad===b.dataset.q?null:b.dataset.q;S.drill=null;draw();refocus('mx',b,'q')});
+pick('mxs','button',()=>jump('rk'));
+pick('crumb','button',()=>{S.drill=null;S.quad=null;draw()});
+pick('rank','button',b=>{const n=b.dataset.n;if(!S.drill&&!S.quad&&S.dim!=='firm'){S.drill=[S.dim,n];draw();$('back').focus({preventScroll:true})}else{S.hq=n;draw();jump('hqd')}});
+$('o-bad').onclick=()=>{S.order='bad';draw()};$('o-good').onclick=()=>{S.order='good';draw()};
+$('season').onclick=()=>{S.season=!S.season;draw()};
+$('firm').onchange=e=>{S.firm=e.target.value;draw()};
+$('amt').oninput=e=>{S.amt=e.target.value;sim()};$('use').onchange=e=>{S.use=e.target.value;sim()};
+$('tind').onchange=e=>{S.tind=e.target.value;trend()};
+const ro=new ResizeObserver(()=>{if(S.tab==='hq')trend()});ro.observe($('trend'));
+const hashTab=()=>{const h=location.hash.slice(1);if(h==='hq'||h==='branch')S.tab=h};
+addEventListener('hashchange',()=>{hashTab();draw()});
+const start=d=>{if(d&&d.tab){Object.assign(S,d)}else hashTab();draw()};
+window.claude?.hot?.snapshot(()=>S);
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});
+}
+</script></body></html>
